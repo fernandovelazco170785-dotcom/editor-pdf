@@ -121,9 +121,14 @@ def _style(span):
     if not family:
         family = next((f for prefix, f in _PREFIXES if prefix and key.startswith(prefix)), None)
     if not family:
-        if flags & fitz.TEXT_FONT_MONOSPACED or key.startswith("courier"):
+        # Las fuentes base 14 de MuPDF se incrustan como Nimbus en lugar de
+        # Helvetica, Times o Courier. Reconocerlas por nombre antes que por
+        # las banderas, que en NimbusSans marcan serifa por error.
+        if key.startswith(("helvetica", "nimbussans", "arial")):
+            family = "Arial"
+        elif key.startswith(("nimbusmono", "courier")) or flags & fitz.TEXT_FONT_MONOSPACED:
             family = "Courier New"
-        elif flags & fitz.TEXT_FONT_SERIFED or key.startswith("times"):
+        elif key.startswith(("nimbusroman", "times")) or flags & fitz.TEXT_FONT_SERIFED:
             family = "Times New Roman"
         else:
             family = "Arial"
