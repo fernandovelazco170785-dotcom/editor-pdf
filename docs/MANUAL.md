@@ -8,6 +8,10 @@ La barra de herramientas aparece bajo las opciones de edición. Pulsa **Herramie
 
 ![Barra con las nueve herramientas](../capturas/Herramientas.png)
 
+## Firmas y sellos guardados
+
+Escanea o fotografía tu firma o el sello sobre papel blanco y guárdalo como PNG o JPG. Pulsa **Firma → Agregar firma o sello…** y elige el archivo. Pliego quita el fondo claro, guarda la imagen en este navegador y la coloca en la página. La próxima vez solo tendrás que pulsar **Firma** y elegirla de la lista. Puedes moverla y cambiar su tamaño como cualquier imagen. La **×** junto a cada firma la borra del navegador. Se guardan hasta 8 y nunca salen de tu equipo. Es una firma visible, no una firma digital con certificado.
+
 ## Mover, redimensionar o borrar una imagen del PDF
 
 1. Abre un PDF y haz clic en una foto o un logotipo. Si queda detrás del texto, pulsa **Esc** y elige la imagen en **Propiedades**.

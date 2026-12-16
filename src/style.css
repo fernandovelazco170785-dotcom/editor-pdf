@@ -266,6 +266,41 @@ header > .separator {
   border: none;
   border-top: 1px solid var(--line);
 }
+.signatures .menu {
+  width: 240px;
+}
+.signatureItem {
+  display: flex;
+  align-items: center;
+}
+.menu .signatureItem button:first-child {
+  flex: 1;
+  height: 46px;
+  gap: 8px;
+  min-width: 0;
+}
+.signatureItem img {
+  width: 70px;
+  height: 36px;
+  object-fit: contain;
+  background: #f4f6f9;
+  border-radius: 6px;
+}
+.signatureItem span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.menu .signatureItem .signatureRemove {
+  width: 32px;
+  padding: 0;
+  justify-content: center;
+}
+.signatureNote {
+  margin: 4px 10px 6px;
+  font-size: 11.5px;
+  color: #69748a;
+}
 .menu.end {
   left: auto;
   right: 0;

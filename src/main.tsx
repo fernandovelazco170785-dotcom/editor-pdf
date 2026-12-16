@@ -12,6 +12,7 @@ import {
   Type,
   Image as ImageIcon,
   Highlighter,
+  Signature as SignatureIcon,
   ScanText,
   Search,
   Minus,
@@ -59,6 +60,7 @@ import logo from './mark.svg'
 import { Canvas, Thumb } from './Canvas'
 import { Inspector } from './Inspector'
 import { version } from '../package.json'
+import { addSignature, clearBackground, fitSize, listSignatures, removeSignature, type Signature } from './signatures'
 import { allowWrite, canSaveToDisk, droppedHandle, kindFor, pickToOpen, pickToSave, suggestedName, writeFile, type DiskFile } from './files'
 import {
   api,
@@ -180,6 +182,14 @@ function App() {
     pendingDisk = useRef<DiskFile | null>(null),
     pendingSave = useRef<SaveMode>('download')
   const diskSave = canSaveToDisk()
+  const signatureFile = useRef<HTMLInputElement>(null)
+  const [signatures, setSignatures] = useState<Signature[]>(() => {
+    try {
+      return listSignatures(localStorage)
+    } catch {
+      return []
+    }
+  })
   const surface = useRef<HTMLDivElement>(null),
     notice = useRef(0),
     dragPage = useRef(-1)
@@ -430,32 +440,69 @@ function App() {
     apply({ pages: list, i })
     setEditing(false)
   }
-  async function image(f: File) {
-    try {
+  const readImage = (f: File) =>
+    new Promise<string>((resolve, reject) => {
       if (!['image/png', 'image/jpeg'].includes(f.type)) throw Error('Elige una imagen JPG o PNG.')
       if (f.size > 20 * 1024 ** 2) throw Error('Elige una imagen de hasta 20 MB.')
-      const data = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onload = () => resolve(String(reader.result))
-        reader.onerror = reject
-        reader.readAsDataURL(f)
-      })
+      const reader = new FileReader()
+      reader.onload = () => resolve(String(reader.result))
+      reader.onerror = reject
+      reader.readAsDataURL(f)
+    })
+  // Coloca una imagen en el centro de la vista, sin pasar de `fraction` del ancho y alto de la hoja.
+  async function placeImage(data: string, fraction = 0.45) {
+    const img = new Image()
+    img.src = data
+    await img.decode()
+    if (img.width * img.height > 36e6) throw Error('Elige una imagen de hasta 36 megapíxeles.')
+    const factor = Math.min((p.w * fraction) / img.width, (p.h * fraction) / img.height, 1)
+    const w = img.width * factor,
+      h = img.height * factor
+    const y = (surface.current!.scrollTop + surface.current!.clientHeight / 2 - 30) / scale - h / 2
+    addBlock({
+      ...fresh((p.w - w) / 2, y),
+      kind: 'image',
+      w,
+      h,
+      data,
+      text: '',
+    })
+  }
+  async function image(f: File) {
+    try {
+      await placeImage(await readImage(f))
+    } catch (e) {
+      fail(e)
+    }
+  }
+  // Guarda una firma o sello escaneado en este navegador, con el fondo claro transparente, y lo coloca.
+  async function newSignature(f: File) {
+    try {
       const img = new Image()
-      img.src = data
+      img.src = await readImage(f)
       await img.decode()
-      if (img.width * img.height > 36e6) throw Error('Elige una imagen de hasta 36 megapíxeles.')
-      const factor = Math.min((p.w * 0.45) / img.width, (p.h * 0.45) / img.height, 1)
-      const w = img.width * factor,
-        h = img.height * factor
-      const y = (surface.current!.scrollTop + surface.current!.clientHeight / 2 - 30) / scale - h / 2
-      addBlock({
-        ...fresh((p.w - w) / 2, y),
-        kind: 'image',
-        w,
-        h,
-        data,
-        text: '',
-      })
+      const size = fitSize(img.width, img.height)
+      const canvas = document.createElement('canvas')
+      canvas.width = size.width
+      canvas.height = size.height
+      const ctx = canvas.getContext('2d')!
+      ctx.drawImage(img, 0, 0, size.width, size.height)
+      const pixels = ctx.getImageData(0, 0, size.width, size.height)
+      clearBackground(pixels.data)
+      ctx.putImageData(pixels, 0, 0)
+      const data = canvas.toDataURL('image/png')
+      const name = f.name.replace(/\.(png|jpe?g)$/i, '').slice(0, 40) || 'Firma'
+      setSignatures(addSignature(localStorage, { id: uid(), name, data }))
+      setMenu('')
+      await placeImage(data, 0.3)
+    } catch (e) {
+      fail(e)
+    }
+  }
+  async function placeSignature(signature: Signature) {
+    setMenu('')
+    try {
+      await placeImage(signature.data, 0.3)
     } catch (e) {
       fail(e)
     }
@@ -1127,6 +1174,18 @@ function App() {
       />
       <input
         hidden
+        ref={signatureFile}
+        type="file"
+        aria-label="Imagen de firma o sello"
+        accept="image/png,image/jpeg"
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          if (f) newSignature(f)
+          e.target.value = ''
+        }}
+      />
+      <input
+        hidden
         ref={picture}
         type="file"
         accept="image/png,image/jpeg"
@@ -1331,6 +1390,37 @@ function App() {
                   <ImageIcon />
                   <span>Imagen</span>
                 </button>
+                <div className="popover signatures">
+                  <button title="Firma o sello" onClick={() => toggle('sign')}>
+                    <SignatureIcon />
+                    <span>Firma</span>
+                  </button>
+                  {menu === 'sign' && (
+                    <div className="menu">
+                      {signatures.map((s) => (
+                        <div className="signatureItem" key={s.id}>
+                          <button title={'Colocar ' + s.name} onClick={() => placeSignature(s)}>
+                            <img src={s.data} alt="" />
+                            <span>{s.name}</span>
+                          </button>
+                          <button
+                            className="signatureRemove"
+                            title={'Borrar ' + s.name + ' de este navegador'}
+                            onClick={() => setSignatures(removeSignature(localStorage, s.id))}
+                          >
+                            <X />
+                          </button>
+                        </div>
+                      ))}
+                      {!!signatures.length && <hr />}
+                      <button onClick={() => signatureFile.current?.click()}>
+                        <ImageIcon />
+                        Agregar firma o sello…
+                      </button>
+                      <p className="signatureNote">Se guardan solo en este navegador. El fondo blanco se quita.</p>
+                    </div>
+                  )}
+                </div>
                 <button
                   title="Resaltar"
                   className={mode === 'mark' ? 'selectedTool' : ''}
