@@ -33,6 +33,10 @@ with fitz.open() as doc:
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
 const page = await browser.newPage({ viewport: { width: 1460, height: 940 }, acceptDownloads: true })
+await page.addInitScript(() => {
+  // Sin File System Access, Pliego descarga los archivos como antes; estas pruebas esperan descargas.
+  for (const k of ['showOpenFilePicker', 'showSaveFilePicker']) Object.defineProperty(window, k, { value: undefined, configurable: true })
+})
 page.setDefaultTimeout(15_000)
 const errors = []
 const sources = []

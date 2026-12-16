@@ -7,6 +7,10 @@ const out = 'tmp/qa-ai/'
 await mkdir(out, { recursive: true })
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
 const page = await browser.newPage({ viewport: { width: 1440, height: 928 } })
+await page.addInitScript(() => {
+  // Sin File System Access, Pliego descarga los archivos como antes; estas pruebas esperan descargas.
+  for (const k of ['showOpenFilePicker', 'showSaveFilePicker']) Object.defineProperty(window, k, { value: undefined, configurable: true })
+})
 const t = (s) => page.getByTitle(s, { exact: true })
 const a = page.locator('aside.assistant')
 const btn = (s) => a.getByRole('button', { name: s, exact: true })

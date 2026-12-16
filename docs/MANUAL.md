@@ -144,10 +144,12 @@ El ajuste automático distingue entre papel y fotografía. Si hay dificultades p
 
 ## Cómo guardar
 
+En Chrome y Edge, Pliego guarda como un editor de escritorio: **Guardar** escribe sobre el archivo que abriste y **Guardar como…** te deja elegir carpeta, nombre y tipo (PDF o proyecto .pliego). La primera vez que guardas sobre un archivo, el navegador pide permiso para modificarlo. En otros navegadores los archivos se descargan como antes.
+
 | Acción | Resultado |
 |---|---|
-| Ctrl+S | Exporta una copia PDF con texto seleccionable. |
-| Ctrl+Mayús+S | Descarga un proyecto .pliego con el PDF base actual y los cambios. Se abre desde **Abrir PDF**. |
+| Ctrl+S | **Guardar**: escribe sobre el archivo abierto. Si el documento no viene de un archivo, pregunta dónde guardarlo. Sin Chrome ni Edge, exporta una copia PDF a Descargas. |
+| Ctrl+Mayús+S | **Guardar como…**: elige carpeta, nombre y tipo. Sin Chrome ni Edge, descarga un proyecto .pliego. |
 | Ctrl+O | Abre un PDF o proyecto. El programa avisa si hay cambios sin guardar. |
 
 Guarda antes de cerrar la pestaña. La sesión de edición se mantiene en memoria y no hay guardado automático. Los proyectos pueden contener el texto y las imágenes previas a la edición, aunque los hayas borrado. El historial de deshacer solo está disponible en la sesión abierta. No compartas un proyecto si solo quieres entregar el resultado final. Para los PDF cifrados, usa **Exportar PDF**. Se mantiene la protección y se desactiva el formato de proyecto sin cifrar. Los documentos con firmas digitales detectadas requieren una copia sin firmar.

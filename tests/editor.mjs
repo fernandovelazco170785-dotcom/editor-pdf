@@ -11,6 +11,10 @@ const url = process.env.PLIEGO_URL || 'http://127.0.0.1:5186/'
 await mkdir(out, { recursive: true })
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
 const page = await browser.newPage({ viewport: { width: 1440, height: 940 }, acceptDownloads: true })
+await page.addInitScript(() => {
+  // Sin File System Access, Pliego descarga los archivos como antes; estas pruebas esperan descargas.
+  for (const k of ['showOpenFilePicker', 'showSaveFilePicker']) Object.defineProperty(window, k, { value: undefined, configurable: true })
+})
 page.setDefaultTimeout(12_000)
 const errors = []
 page.on('pageerror', (e) => errors.push(e.message))

@@ -35,6 +35,10 @@ with fitz.open(sys.argv[1]) as pdf:
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
 const page = await browser.newPage({ acceptDownloads: true, viewport: { width: 1440, height: 940 } })
+await page.addInitScript(() => {
+  // Sin File System Access, Pliego descarga los archivos como antes; estas pruebas esperan descargas.
+  for (const k of ['showOpenFilePicker', 'showSaveFilePicker']) Object.defineProperty(window, k, { value: undefined, configurable: true })
+})
 page.setDefaultTimeout(20_000)
 const errors = []
 page.on('pageerror', (e) => errors.push(e.message))

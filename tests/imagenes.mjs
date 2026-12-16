@@ -5,6 +5,10 @@ import { mkdir } from 'node:fs/promises'
 await mkdir('tmp/qa-images', { recursive: true })
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
 const page = await browser.newPage({ viewport: { width: 1500, height: 970 } })
+await page.addInitScript(() => {
+  // Sin File System Access, Pliego descarga los archivos como antes; estas pruebas esperan descargas.
+  for (const k of ['showOpenFilePicker', 'showSaveFilePicker']) Object.defineProperty(window, k, { value: undefined, configurable: true })
+})
 page.setDefaultTimeout(35000)
 const t = (s) => page.getByTitle(s, { exact: true })
 const b = (s) => page.getByRole('button', { name: s, exact: true })

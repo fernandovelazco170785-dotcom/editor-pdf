@@ -59,6 +59,7 @@ import logo from './mark.svg'
 import { Canvas, Thumb } from './Canvas'
 import { Inspector } from './Inspector'
 import { version } from '../package.json'
+import { allowWrite, canSaveToDisk, droppedHandle, kindFor, pickToOpen, pickToSave, suggestedName, writeFile, type DiskFile } from './files'
 import {
   api,
   ApiError,
@@ -97,6 +98,7 @@ const exportFormats = {
   txt: 'Texto (.txt)',
 }
 type ExportKind = keyof typeof exportFormats
+type SaveMode = 'download' | 'save' | 'saveAs'
 type Modal = 'convert' | 'password' | 'rename' | 'ocr' | 'help' | 'discard' | 'warning' | 'error'
 const labels = {
   convert: 'Exportar el documento',
@@ -173,6 +175,11 @@ function App() {
   const group = useRef({ name: '', time: 0 })
   const file = useRef<HTMLInputElement>(null),
     picture = useRef<HTMLInputElement>(null)
+  // Archivo del disco donde Guardar escribe; solo existe en navegadores con File System Access.
+  const disk = useRef<DiskFile | null>(null),
+    pendingDisk = useRef<DiskFile | null>(null),
+    pendingSave = useRef<SaveMode>('download')
+  const diskSave = canSaveToDisk()
   const surface = useRef<HTMLDivElement>(null),
     notice = useRef(0),
     dragPage = useRef(-1)
@@ -527,6 +534,7 @@ function App() {
       undo.current = []
       redo.current = []
       document.title = next.name + ' · Pliego'
+      disk.current = pendingDisk.current
       if (!mobile) setRight(true)
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
@@ -538,12 +546,23 @@ function App() {
       setBusy('')
     }
   }
-  function requestOpen(src: Source) {
+  function requestOpen(src: Source, handle: DiskFile | null = null) {
     setMenu('')
+    pendingDisk.current = handle
     if (dirty) {
       source.current = src
       setModal('discard')
     } else load(src)
+  }
+  async function openDialog() {
+    if (!diskSave) return file.current?.click()
+    setMenu('')
+    try {
+      const picked = await pickToOpen()
+      if (picked) requestOpen(picked.file, picked.handle)
+    } catch (e) {
+      fail(e)
+    }
   }
   function chooseFormat(kind: ExportKind) {
     setMenu('')
@@ -601,11 +620,15 @@ function App() {
       setBusy('')
     }
   }
-  async function download(asProject = false, confirmed = false): Promise<boolean> {
+  async function download(asProject = false, confirmed = false, mode: SaveMode = 'download'): Promise<boolean> {
     if (!doc) return false
     setMenu('')
     setEditing(false)
-    if (!confirmed && !asProject) {
+    if (!diskSave) mode = 'download'
+    // Guardar escribe sobre el archivo abierto; sin archivo, pregunta dónde como Guardar como.
+    let target = mode === 'save' ? disk.current : null
+    let kind = target ? kindFor(target.name) : asProject ? 'pliego' : 'pdf'
+    if (!confirmed && kind === 'pdf') {
       const warnings = pages
         .map((page, idx) => (page.blocks.some((o) => issue(page, o)) ? idx + 1 : null))
         .filter(Boolean)
@@ -615,14 +638,26 @@ function App() {
             warnings.join(', ') +
             '. Puedes revisarlos en Vista previa antes de exportar.',
         )
+        pendingSave.current = mode
         setModal('warning')
         return false
       }
     }
     setModal(undefined)
-    setBusy(asProject ? 'Guardando proyecto…' : 'Preparando PDF…')
     try {
-      const blob = asProject
+      if (target) {
+        if (!(await allowWrite(target))) {
+          notify('No se guardó: el navegador no dio permiso para escribir en ' + target.name + '.')
+          return false
+        }
+      } else if (mode !== 'download') {
+        target = await pickToSave(doc.name, kind)
+        if (!target) return false
+        kind = kindFor(target.name)
+      }
+      const project_ = kind === 'pliego'
+      setBusy(project_ ? 'Guardando proyecto…' : target ? 'Guardando PDF…' : 'Preparando PDF…')
+      const blob = project_
         ? await project({ ...doc, pages })
         : await (
             await api('export', {
@@ -630,7 +665,19 @@ function App() {
               pages: pages.map((page) => spec(page)),
             })
           ).blob()
-      const name = basename(doc.name) + (asProject ? '.pliego' : ' - editado.pdf')
+      if (target) {
+        await writeFile(target, blob)
+        const saved = target,
+          // Como al abrir un proyecto, el documento conserva un nombre de PDF para exportar y convertir.
+          shown = suggestedName(saved.name, 'pdf')
+        disk.current = saved
+        setDoc((d) => (d ? { ...d, name: shown } : d))
+        document.title = shown + ' · Pliego'
+        setDirty(false)
+        notify('Guardado · ' + saved.name)
+        return true
+      }
+      const name = basename(doc.name) + (project_ ? '.pliego' : ' - editado.pdf')
       save(blob, name)
       setDirty(false)
       notify('Descarga preparada · ' + name)
@@ -645,7 +692,7 @@ function App() {
   async function saveThenOpen() {
     // Guarda el proyecto actual y, si salió bien, abre el documento pendiente.
     const pending = source.current
-    if (await download(true)) await load(pending)
+    if (await download(true, false, 'saveAs')) await load(pending)
   }
   function commitRevision(next: Doc, snapshot: Snapshot, info: string) {
     apply(snapshot)
@@ -929,12 +976,13 @@ function App() {
       }
       if (ctrl && k === 's') {
         e.preventDefault()
-        download(e.shiftKey)
+        if (diskSave) download(false, false, e.shiftKey ? 'saveAs' : 'save')
+        else download(e.shiftKey)
         return
       }
       if (ctrl && k === 'o') {
         e.preventDefault()
-        file.current?.click()
+        openDialog()
         return
       }
       if (ctrl && k === 'f') {
@@ -1059,7 +1107,11 @@ function App() {
         e.preventDefault()
         setDragging(false)
         const f = e.dataTransfer.files[0]
-        if (f && !busy && !tools && !modal && !structure) requestOpen(f)
+        if (f && !busy && !tools && !modal && !structure) {
+          // La ubicación del archivo se pide durante el evento; después ya no está disponible.
+          const handle = diskSave ? droppedHandle(e.dataTransfer.items[0]) : Promise.resolve(null)
+          handle.then((h) => requestOpen(f, h))
+        }
       }}
     >
       <input
@@ -1124,7 +1176,7 @@ function App() {
                     Ejemplo de estructura
                   </button>
                   <hr />
-                  <button onClick={() => download(true)}>
+                  <button onClick={() => download(true, false, 'saveAs')}>
                     <Save />
                     Guardar proyecto
                   </button>
@@ -1170,21 +1222,34 @@ function App() {
             <button
               className="outline open"
               title="Abrir PDF o proyecto (Ctrl+O)"
-              onClick={() => file.current?.click()}
+              onClick={openDialog}
             >
               <FolderOpen />
               <span>Abrir PDF</span>
             </button>
             <div className="popover export">
-              <button className="primary" title="Exportar PDF (Ctrl+S)" onClick={() => download()}>
-                <Download />
-                <span>Exportar PDF</span>
-              </button>
+              {diskSave ? (
+                <button className="primary" title="Guardar (Ctrl+S)" onClick={() => download(false, false, 'save')}>
+                  <Save />
+                  <span>Guardar</span>
+                </button>
+              ) : (
+                <button className="primary" title="Exportar PDF (Ctrl+S)" onClick={() => download()}>
+                  <Download />
+                  <span>Exportar PDF</span>
+                </button>
+              )}
               <button className="primary" title="Otras opciones de guardado" onClick={() => toggle('save')}>
                 <ChevronDown />
               </button>
               {menu === 'save' && (
                 <div className="menu end">
+                  {diskSave && (
+                    <button title="Guardar como (Ctrl+Mayús+S)" onClick={() => download(false, false, 'saveAs')}>
+                      <Save />
+                      Guardar como…
+                    </button>
+                  )}
                   <button onClick={() => download()}>
                     <FileDown />
                     Descargar PDF
@@ -1207,7 +1272,7 @@ function App() {
                     Texto (.txt)
                   </button>
                   <hr />
-                  <button onClick={() => download(true)}>
+                  <button onClick={() => download(true, false, 'saveAs')}>
                     <Save />
                     Guardar proyecto editable
                   </button>
@@ -1725,8 +1790,9 @@ function App() {
                 <div className="shortcuts">
                   {[
                     'Abrir · Ctrl+O',
-                    'Exportar · Ctrl+S',
-                    'Guardar proyecto · Ctrl+Mayús+S',
+                    ...(diskSave
+                      ? ['Guardar · Ctrl+S', 'Guardar como · Ctrl+Mayús+S']
+                      : ['Exportar · Ctrl+S', 'Guardar proyecto · Ctrl+Mayús+S']),
                     'Buscar · Ctrl+F',
                     'Deshacer · Ctrl+Z',
                     'Rehacer · Ctrl+Y',
@@ -1751,6 +1817,8 @@ function App() {
                     const name = basename(input.trim().replace(/[\\/:*?"<>|]/g, '-')) + '.pdf'
                     setDoc({ ...doc, name })
                     document.title = name + ' · Pliego'
+                    // Con otro nombre, Guardar vuelve a preguntar dónde guardar.
+                    disk.current = null
                     setModal(undefined)
                   } else load(source.current, input)
                 }}
@@ -1963,8 +2031,8 @@ function App() {
                   {modal === 'warning' ? (
                     <>
                       {cancel}
-                      <button className="primary" onClick={() => download(false, true)}>
-                        Exportar de todos modos
+                      <button className="primary" onClick={() => download(false, true, pendingSave.current)}>
+                        {pendingSave.current === 'download' ? 'Exportar de todos modos' : 'Guardar de todos modos'}
                       </button>
                     </>
                   ) : (

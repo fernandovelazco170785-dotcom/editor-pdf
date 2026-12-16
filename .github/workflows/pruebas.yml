@@ -22,6 +22,8 @@ jobs:
         run: npm ci
       - name: Compilar la interfaz
         run: npm run build
+      - name: Pruebas de guardado en disco
+        run: npm run test:archivos
       - name: Instalar dependencias de Python
         run: pip install -r requirements.txt pytest
       - name: Pruebas del motor y del servidor
