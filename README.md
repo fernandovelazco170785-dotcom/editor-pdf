@@ -9,7 +9,7 @@ Edita texto e imágenes, organiza páginas, rellena formularios y exporta a PDF,
 Instala **Python 3.12**, **Node.js 22.12 o posterior** y **Git**. Abre PowerShell y ejecuta:
 
 ```powershell
-git clone https://github.com/jceronch1/editor-pdf.git
+git clone https://github.com/fernandovelazco170785-dotcom/editor-pdf.git
 Set-Location editor-pdf
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
@@ -86,4 +86,4 @@ El [manual completo](docs/MANUAL.md) cubre atajos, columnas, pruebas y configura
 
 ## Licencias
 
-El repositorio conserva su [licencia MIT](LICENSE). PyMuPDF, el motor PDF, se ofrece bajo AGPL o licencia comercial. Si distribuyes un ejecutable que lo incorpora, revisa las condiciones aplicables. Los datos de OCR conservan su [licencia Apache 2.0](assets/ocr/LICENSE). [Licencia de PyMuPDF](https://pymupdf.readthedocs.io/en/latest/about.html)
+Este proyecto parte del trabajo original de jceronch1 (github.com/jceronch1/editor-pdf). El repositorio conserva su [licencia MIT](LICENSE) con el aviso de copyright original. PyMuPDF, el motor PDF, se ofrece bajo AGPL o licencia comercial. Si distribuyes un ejecutable que lo incorpora, revisa las condiciones aplicables. Los datos de OCR conservan su [licencia Apache 2.0](assets/ocr/LICENSE). [Licencia de PyMuPDF](https://pymupdf.readthedocs.io/en/latest/about.html)
