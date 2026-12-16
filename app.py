@@ -479,6 +479,53 @@ def tools():
     return Response(result, mimetype="application/pdf", headers={"X-Original-Size":str(len(data))})
 
 
+@app.post("/api/sign")
+def sign():
+    """Firma la edición actual. El certificado y su clave se usan solo en memoria para esta respuesta."""
+    session = lookup(request.form["key"])
+    specs = json.load(request.files["pages"])
+    options = json.loads(request.form.get("options") or "{}")
+    certificate = request.files.get("certificate")
+    if certificate is None:
+        abort(422, "Elige tu certificado .p12 o .pfx.")
+    if session.password:
+        abort(422, "Quita la contraseña del PDF antes de firmarlo.")
+    try:
+        import signing
+    except ImportError:
+        abort(503, "Falta el componente de firma digital. Instala las dependencias con pip install -r requirements.txt.")
+    pfx = certificate.read(signing.MAX_CERTIFICATE + 1)
+    with LOCK:
+        data = export_pdf(session, specs)
+        box = page = None
+        if options.get("visible"):
+            page = options.get("page")
+            with fitz.open("pdf", data) as doc:
+                if type(page) is not int or not 1 <= page <= len(doc):
+                    abort(422, f"Indica una página del 1 al {len(doc)}.")
+                target = doc[page - 1]
+                if target.rotation:
+                    abort(422, "La página elegida está girada. Elige otra o firma sin recuadro visible.")
+                w, h = target.rect.width, target.rect.height
+                visible = fitz.Rect(w - 36 - 210, h - 36 - 64, w - 36, h - 36)
+                if visible.x0 < 0 or visible.y0 < 0:
+                    abort(422, "La página es demasiado pequeña para un recuadro de firma.")
+                # Del sistema de PyMuPDF (arriba a la izquierda) al del PDF (abajo a la izquierda, con /CropBox).
+                pdf_box = visible * ~target.transformation_matrix
+                box = (pdf_box.x0, pdf_box.y0, pdf_box.x1, pdf_box.y1)
+                page -= 1
+    try:
+        result = signing.sign_pdf(data, pfx, request.form.get("password", ""),
+                                  reason=options.get("reason", ""), location=options.get("location", ""),
+                                  page=page, box=box)
+    except ValueError:
+        raise
+    except Exception:
+        # Sin detalles: el error no debe arrastrar datos del certificado.
+        raise ValueError("No se pudo firmar este PDF con ese certificado.") from None
+    return Response(result, mimetype="application/pdf")
+
+
 @app.post("/api/ai/catalog")
 def catalog():
     lookup(request.json["key"])

@@ -22,8 +22,11 @@ import {
   PanelTop,
   EyeOff,
   Highlighter,
+  BadgeCheck,
+  KeyRound,
 } from 'lucide-react'
 import { api, prepareDoc, save, spec, type Doc, type Sheet } from './model'
+import { canSaveToDisk, kindFor, pickToSave, writeFile } from './files'
 
 const tools = [
   ['merge', 'Unir PDF', 'Añade otro documento al final o en la posición que elijas.', FileStack, 'Unido'],
@@ -65,6 +68,13 @@ const tools = [
     LockKeyhole,
     'Protegido',
   ],
+  [
+    'sign',
+    'Firma digital',
+    'Firma el PDF con tu certificado digital (.p12 o .pfx). Haz esto al final: cualquier cambio posterior invalida la firma.',
+    BadgeCheck,
+    'firmado',
+  ],
   ['compress', 'Comprimir PDF', 'Optimiza el tamaño de las imágenes.', FileDown, 'Comprimido'],
   ['compare', 'Comparar versiones', 'Revisa las diferencias de texto por página.', FileDiff, 'Comparación'],
   ['txt', 'Extraer texto', 'Revisa y copia el texto en orden de lectura.', FileText, 'Texto'],
@@ -81,6 +91,7 @@ const groups: Record<Action, string> = {
   watermark: 'stampAction',
   redact: 'fileAction',
   protect: 'fileAction',
+  sign: 'fileAction',
   compress: 'fileAction',
   compare: 'readAction',
   txt: 'readAction',
@@ -145,6 +156,13 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
         return ''
       }
     })
+  // El certificado y su contraseña viven solo en este diálogo; nada se guarda en el navegador.
+  const [certificate, setCertificate] = useState<File>(),
+    [certificatePassword, setCertificatePassword] = useState(''),
+    [reason, setReason] = useState(''),
+    [place, setPlace] = useState('')
+  const [visibleSign, setVisibleSign] = useState(true),
+    [signPage, setSignPage] = useState(String(pages.length))
   const [terms, setTerms] = useState(''),
     [patterns, setPatterns] = useState<string[]>([])
   const [password, setPassword] = useState(''),
@@ -153,7 +171,7 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
     [done, setDone] = useState('')
   const item = tools.find((t) => t[0] === action)!
   const Icon = item[3]
-  const canApply = action !== 'txt' && action !== 'compare'
+  const canApply = action !== 'txt' && action !== 'compare' && action !== 'sign'
   const text =
     action === 'txt'
       ? pages
@@ -190,6 +208,33 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
       .join('\n\n') || ''
   const textFile = (s: string) =>
     save(new Blob(['\ufeff', s], { type: 'text/plain;charset=UTF-8' }), name + '.txt')
+  async function signDocument() {
+    const secret = certificatePassword
+    setCertificatePassword('')
+    if (!certificate) throw Error('Elige tu certificado .p12 o .pfx.')
+    if (!secret) throw Error('Escribe la contraseña del certificado.')
+    if (visibleSign && (!Number.isInteger(+signPage) || +signPage < 1 || +signPage > pages.length))
+      throw Error('Indica una página del 1 al ' + pages.length + ' para el recuadro de la firma.')
+    const fileName = doc.name.replace(/\.pdf$/i, '') + ' - firmado.pdf'
+    // El destino se elige antes de firmar: el navegador solo abre el diálogo justo después del clic.
+    const target = canSaveToDisk() ? await pickToSave(fileName, 'pdf') : null
+    if (canSaveToDisk() && !target) return
+    if (target && kindFor(target.name) !== 'pdf') throw Error('Guarda el PDF firmado con la extensión .pdf.')
+    const data = new FormData()
+    data.set('key', doc.key)
+    data.set('pages', new Blob([JSON.stringify(pages.map((p) => spec(p)))]))
+    data.set('certificate', certificate)
+    data.set('password', secret)
+    data.set('options', JSON.stringify({ visible: visibleSign, page: +signPage, reason, location: place }))
+    const signed = await (await api('sign', data)).blob()
+    if (target) {
+      await writeFile(target, signed)
+      setDone('PDF firmado guardado · ' + target.name)
+    } else {
+      save(signed, fileName)
+      setDone('PDF firmado preparado para descargar · ' + fileName)
+    }
+  }
   async function run(apply = true) {
     if (busy) return
     setError('')
@@ -199,6 +244,10 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
       if (action === 'txt') {
         textFile(text)
         setDone('Texto preparado para descargar.')
+        return
+      }
+      if (action === 'sign') {
+        await signDocument()
         return
       }
       if (action === 'protect' && (!password || password !== repeat))
@@ -451,6 +500,78 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
                 </label>
               </>
             )}
+            {action === 'sign' && (
+              <>
+                <label className="pickPdf">
+                  <KeyRound />
+                  {certificate?.name || 'Elegir certificado (.p12 o .pfx)'}
+                  <input
+                    aria-label="Certificado digital"
+                    type="file"
+                    accept=".p12,.pfx"
+                    onChange={(e) => setCertificate(e.target.files?.[0])}
+                  />
+                </label>
+                <label>
+                  Contraseña del certificado
+                  <input
+                    className="field"
+                    type="password"
+                    autoComplete="off"
+                    value={certificatePassword}
+                    onChange={(e) => setCertificatePassword(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') run()
+                    }}
+                  />
+                </label>
+                <div className="row">
+                  <label>
+                    Motivo (opcional)
+                    <input
+                      className="field"
+                      value={reason}
+                      maxLength={120}
+                      placeholder="Conformidad"
+                      onChange={(e) => setReason(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Lugar (opcional)
+                    <input
+                      className="field"
+                      value={place}
+                      maxLength={80}
+                      placeholder="Lima"
+                      onChange={(e) => setPlace(e.target.value)}
+                    />
+                  </label>
+                </div>
+                <label className="checkRow">
+                  <input type="checkbox" checked={visibleSign} onChange={(e) => setVisibleSign(e.target.checked)} />
+                  Mostrar un recuadro con la firma
+                </label>
+                {visibleSign && (
+                  <label>
+                    En la página
+                    <input
+                      className="field"
+                      type="number"
+                      min={1}
+                      max={pages.length}
+                      value={signPage}
+                      onChange={(e) => setSignPage(e.target.value)}
+                    />
+                    <small>El recuadro va en la esquina inferior derecha.</small>
+                  </label>
+                )}
+                <small>
+                  El certificado y su contraseña solo los usa Pliego en tu PC para esta firma. No se guardan, no se
+                  envían a internet y la contraseña se borra del formulario al firmar. El PDF firmado se guarda
+                  aparte; el documento que editas no cambia.
+                </small>
+              </>
+            )}
             {action === 'highlight' && (
               <>
                 <label>
@@ -686,7 +807,7 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
               ) : (
                 <button className="primary" disabled={busy} onClick={() => run()}>
                   {busy ? <LoaderCircle className="spin" /> : <Check />}
-                  {action === 'compare' ? 'Comparar ahora' : 'Aplicar al PDF'}
+                  {action === 'compare' ? 'Comparar ahora' : action === 'sign' ? 'Firmar y guardar' : 'Aplicar al PDF'}
                 </button>
               )}
             </div>

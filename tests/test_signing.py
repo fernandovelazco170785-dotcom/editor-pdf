@@ -1,0 +1,146 @@
+"""Firma digital con un certificado de prueba creado al vuelo."""
+
+from datetime import datetime, timedelta, timezone
+import io
+import json
+import unittest
+
+import pymupdf as fitz
+
+try:
+    from asn1crypto import x509 as asn1_x509
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from cryptography.hazmat.primitives.serialization import pkcs12
+    from cryptography.x509.oid import NameOID
+    from pyhanko.pdf_utils.reader import PdfFileReader
+    from pyhanko.sign.validation import validate_pdf_signature
+    from pyhanko_certvalidator import ValidationContext
+    import signing
+except ImportError:  # pragma: no cover
+    signing = None
+
+from app import app
+
+
+def certificate(name="Fernando Velazco Ñañez", days=30, start=-1, password=b"clave-2026"):
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)])
+    now = datetime.now(timezone.utc)
+    cert = (x509.CertificateBuilder().subject_name(subject).issuer_name(subject)
+            .public_key(key.public_key()).serial_number(x509.random_serial_number())
+            .not_valid_before(now + timedelta(days=start)).not_valid_after(now + timedelta(days=days))
+            .sign(key, hashes.SHA256()))
+    pfx = pkcs12.serialize_key_and_certificates(b"firma", key, cert, None,
+                                                serialization.BestAvailableEncryption(password))
+    return pfx, cert
+
+
+def document(pages=2, encrypted=False):
+    with fitz.open() as doc:
+        for n in range(pages):
+            page = doc.new_page(width=595, height=842)
+            page.set_cropbox(fitz.Rect(20, 30, 575, 812))
+            page.insert_text((60, 100), f"Contrato, página {n + 1}", fontsize=14)
+        if encrypted:
+            return doc.tobytes(encryption=fitz.PDF_ENCRYPT_AES_256, user_pw="lector", owner_pw="autor")
+        return doc.tobytes()
+
+
+def validate(data, cert):
+    reader = PdfFileReader(io.BytesIO(data))
+    [embedded] = reader.embedded_signatures
+    root = asn1_x509.Certificate.load(cert.public_bytes(serialization.Encoding.DER))
+    return embedded, validate_pdf_signature(embedded, ValidationContext(trust_roots=[root]))
+
+
+@unittest.skipUnless(signing, "Instala pyHanko con pip install -r requirements.txt")
+class TestSigning(unittest.TestCase):
+    def test_signature_is_valid_and_covers_the_whole_file(self):
+        pfx, cert = certificate()
+        signed = signing.sign_pdf(document(), pfx, "clave-2026", reason="Conformidad", location="Lima",
+                                  page=1, box=(300, 60, 520, 130))
+        embedded, status = validate(signed, cert)
+        self.assertTrue(status.intact and status.valid and status.trusted)
+        self.assertEqual(status.coverage.name, "ENTIRE_FILE")
+        self.assertEqual(embedded.sig_object["/Reason"], "Conformidad")
+        self.assertEqual(embedded.sig_object["/Location"], "Lima")
+        with fitz.open("pdf", signed) as doc:
+            self.assertIn("Fernando Velazco Ñañez", doc[1].get_text())
+            self.assertEqual(doc[0].get_text().strip(), "Contrato, página 1")
+        invisible = signing.sign_pdf(document(), pfx, "clave-2026")
+        self.assertTrue(validate(invisible, cert)[1].valid)
+
+    def test_refuses_wrong_password_expired_and_protected(self):
+        pfx, _ = certificate()
+        cases = [
+            (dict(pfx=pfx, password="otra"), "contraseña"),
+            (dict(pfx=certificate(days=-1, start=-30)[0], password="clave-2026"), "venció"),
+            (dict(pfx=certificate(days=30, start=2)[0], password="clave-2026"), "válido desde"),
+            (dict(pfx=b"no es un certificado", password="x"), "certificado"),
+            (dict(pfx=b"", password="x"), "1 MB"),
+            (dict(pfx=pfx, password="clave-2026", data=document(encrypted=True)), "contraseña del PDF"),
+            (dict(pfx=pfx, password="clave-2026", page=5, box=(300, 60, 520, 130)), "página"),
+            (dict(pfx=pfx, password="clave-2026", page=0, box=(300, 60, 310, 65)), "pequeño"),
+        ]
+        for case, message in cases:
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                signing.sign_pdf(case.get("data") or document(), case["pfx"], case["password"],
+                                 page=case.get("page"), box=case.get("box"))
+
+
+@unittest.skipUnless(signing, "Instala pyHanko con pip install -r requirements.txt")
+class TestSigningAPI(unittest.TestCase):
+    def setUp(self):
+        self.client = app.test_client()
+        self.headers = {"X-Pliego": "1"}
+
+    def call(self, route, status, **kwargs):
+        response = self.client.post("/api/" + route, headers=self.headers, **kwargs)
+        self.assertEqual(response.status_code, status, response.get_json(silent=True))
+        return response
+
+    def open(self, data, password=""):
+        doc = self.call("open", 200, data=dict(file=(io.BytesIO(data), "Contrato.pdf"), password=password)).get_json()
+        self.addCleanup(self.call, "close", 204, json={"keys": [doc["key"]]})
+        return doc
+
+    def sign(self, doc, pfx, password, options, status=200):
+        pages = [dict(src=i, hidden=[], items=[], w=p["w"], h=p["h"]) for i, p in enumerate(doc["pages"])]
+        form = dict(key=doc["key"], password=password, options=json.dumps(options),
+                    pages=(io.BytesIO(json.dumps(pages).encode()), "pages"))
+        if pfx is not None:
+            form["certificate"] = (io.BytesIO(pfx), "firma.pfx")
+        return self.call("sign", status, data=form)
+
+    def test_visible_signature_in_bottom_right_corner(self):
+        pfx, cert = certificate()
+        doc = self.open(document())
+        res = self.sign(doc, pfx, "clave-2026", dict(visible=True, page=2, reason="Visto bueno"))
+        self.assertEqual(res.mimetype, "application/pdf")
+        self.assertTrue(validate(res.data, cert)[1].valid)
+        with fitz.open("pdf", res.data) as signed:
+            page = signed[1]
+            [widget] = list(page.widgets())
+            w, h = page.rect.width, page.rect.height
+            self.assertAlmostEqual(widget.rect.x1, w - 36, delta=1)
+            self.assertAlmostEqual(widget.rect.y1, h - 36, delta=1)
+            self.assertAlmostEqual(widget.rect.width, 210, delta=1)
+            self.assertFalse(list(signed[0].widgets()))
+        # El editor no acepta el PDF firmado como documento de trabajo.
+        self.call("open", 422, data=dict(file=(io.BytesIO(res.data), "firmado.pdf")))
+
+    def test_refusals(self):
+        pfx, _ = certificate()
+        doc = self.open(document())
+        self.sign(doc, None, "clave-2026", {}, 422)
+        self.sign(doc, pfx, "mala", {}, 422)
+        self.sign(doc, pfx, "clave-2026", dict(visible=True, page=3), 422)
+        protected = self.open(document(encrypted=True), "lector")
+        self.assertIn("contraseña del PDF",
+                      self.sign(protected, pfx, "clave-2026", {}, 422).get_json()["error"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -21,6 +21,7 @@ subprocess.run([
     sys.executable, "-m", "PyInstaller", "--noconfirm", "--windowed", "--onefile",
     "--name", f"Pliego {version}", "--icon", str(icon), "--specpath", "build",
     "--collect-submodules", "fontTools.ttLib.tables",
+    "--collect-submodules", "pyhanko", "--collect-submodules", "pyhanko_certvalidator",
     "--add-data", f"{root / 'web'};web",
     "--add-data", f"{root / 'assets' / 'demo.pdf'};assets",
     "--add-data", f"{root / 'assets' / 'estructura.pdf'};assets",
