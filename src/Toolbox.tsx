@@ -19,6 +19,7 @@ import {
   FolderOpen,
   Check,
   ShieldCheck,
+  PanelTop,
 } from 'lucide-react'
 import { api, prepareDoc, save, spec, type Doc, type Sheet } from './model'
 
@@ -33,6 +34,13 @@ const tools = [
   ],
   ['rotate', 'Girar páginas', 'Cambia la orientación del papel.', RotateCw, 'Girado'],
   ['number', 'Numerar páginas', 'Coloca un número consecutivo al pie.', Hash, 'Numerado'],
+  [
+    'headerfooter',
+    'Encabezado y pie',
+    'Escribe un texto arriba y abajo de cada página, con número de página y fecha si quieres.',
+    PanelTop,
+    'Con encabezado',
+  ],
   ['watermark', 'Marca de agua', 'Añade texto diagonal semitransparente.', Stamp, 'Con marca'],
   [
     'protect',
@@ -46,6 +54,19 @@ const tools = [
   ['txt', 'Extraer texto', 'Revisa y copia el texto en orden de lectura.', FileText, 'Texto'],
 ] as const
 export type Action = (typeof tools)[number][0]
+// Grupo de color de cada herramienta en la barra; un grupo nuevo lleva un separador.
+const groups: Record<Action, string> = {
+  merge: 'pageAction',
+  extract: 'pageAction',
+  rotate: 'pageAction',
+  number: 'stampAction',
+  headerfooter: 'stampAction',
+  watermark: 'stampAction',
+  protect: 'fileAction',
+  compress: 'fileAction',
+  compare: 'readAction',
+  txt: 'readAction',
+}
 type Diff = {
   total: number
   truncated: boolean
@@ -60,7 +81,7 @@ export function ToolBar({ pick }: { pick: (action: Action) => void }) {
           key={action}
           title={label}
           onClick={() => pick(action)}
-          className={n < 3 ? 'pageAction' : n < 5 ? 'stampAction' : n < 7 ? 'fileAction' : 'readAction'}
+          className={groups[action] + (n && groups[tools[n - 1][0]] !== groups[action] ? ' groupStart' : '')}
         >
           <Icon />
           <span>{label}</span>
@@ -92,6 +113,9 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
   const [after, setAfter] = useState(String(pages.length))
   const [start, setStart] = useState('1'),
     [position, setPosition] = useState('right')
+  const [header, setHeader] = useState(''),
+    [footer, setFooter] = useState('Página {pagina} de {total}'),
+    [align, setAlign] = useState('center')
   const [mark, setMark] = useState('BORRADOR'),
     [opacity, setOpacity] = useState(0.2)
   const [password, setPassword] = useState(''),
@@ -152,6 +176,8 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
         throw Error('Introduce dos veces la misma contraseña.')
       if ((action === 'merge' || action === 'compare') && !file) throw Error('Selecciona el segundo PDF.')
       if (action === 'watermark' && !mark.trim()) throw Error('Escribe una marca de agua.')
+      if (action === 'headerfooter' && !header.trim() && !footer.trim())
+        throw Error('Escribe el texto del encabezado, del pie o de ambos.')
       if (action === 'merge' && (!after.trim() || !Number.isInteger(+after) || +after < 0 || +after > pages.length))
         throw Error('Indica después de qué página insertar, del 0 al ' + pages.length + '.')
       if (action === 'number' && (!start || !Number.isInteger(+start)))
@@ -170,6 +196,10 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
           opacity,
           password: action === 'protect' ? password : undefined,
           after: action === 'merge' ? +after : undefined,
+          header,
+          footer,
+          align,
+          date: new Date().toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' }),
         }),
       )
       data.set('action', action)
@@ -340,7 +370,41 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
                 <small>Escribe 0 para ponerlo al principio. Con {pages.length} queda al final.</small>
               </label>
             )}
-            {action && ['number', 'watermark', 'extract', 'rotate'].includes(action) && (
+            {action === 'headerfooter' && (
+              <>
+                <label>
+                  Encabezado
+                  <input
+                    className="field"
+                    value={header}
+                    maxLength={200}
+                    placeholder="Por ejemplo, el nombre de la oficina"
+                    onChange={(e) => setHeader(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Pie de página
+                  <input
+                    className="field"
+                    value={footer}
+                    maxLength={200}
+                    onChange={(e) => setFooter(e.target.value)}
+                  />
+                </label>
+                <small>
+                  Usa {'{pagina}'}, {'{total}'} y {'{fecha}'} para el número de página, el total y la fecha de hoy.
+                </small>
+                <label>
+                  Alineación
+                  <select className="field" value={align} onChange={(e) => setAlign(e.target.value)}>
+                    <option value="left">Izquierda</option>
+                    <option value="center">Centro</option>
+                    <option value="right">Derecha</option>
+                  </select>
+                </label>
+              </>
+            )}
+            {action && ['number', 'headerfooter', 'watermark', 'extract', 'rotate'].includes(action) && (
               <label>
                 Páginas
                 <input

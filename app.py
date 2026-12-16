@@ -470,7 +470,7 @@ def tools():
                 return jsonify(unchanged=True)
             password = options["password"] if action == "protect" else session.password
             focus = request.form.get("current", type=int)
-            if action in ("rotate", "number", "watermark"):
+            if action in ("rotate", "number", "headerfooter", "watermark"):
                 selected = pdf_tools._selection(options.get("range", ""), len(specs))
                 if focus not in selected:
                     focus = selected[0]

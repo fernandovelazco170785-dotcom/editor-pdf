@@ -136,6 +136,35 @@ def _watermark(page, text, opacity, font):
             page.set_rotation(rotation)
 
 
+def _band(page, text, top, align, font):
+    """Escribe una línea de encabezado (top) o pie, con Unicode y en la orientación visible."""
+    w, h = page.rect.width, page.rect.height
+    length = font.text_length(text, fontsize=1)
+    size = min(9.0, .06 * h, .86 * w / length)
+    margin = min(32, w * .07)
+    x = {"left": margin, "center": (w - length * size) / 2, "right": w - margin - length * size}[align]
+    y = min(24, h * .08) + size * font.ascender if top else h - min(22, h * .075)
+    inverse, rotation = page.derotation_matrix, page.rotation
+    if rotation:
+        page.set_rotation(0)
+    try:
+        page.wrap_contents()
+        writer = fitz.TextWriter(page.rect, color=(.18, .22, .28))
+        writer.append(fitz.Point(x, y), text, font=font, fontsize=size)
+        crop = page.cropbox_position
+        offset = fitz.Matrix(1, 0, 0, 1, -crop.x, -crop.y - page.mediabox.y0)
+        writer.write_text(page, matrix=writer.ctm * inverse * ~page.transformation_matrix * offset)
+    finally:
+        if rotation:
+            page.set_rotation(rotation)
+
+
+def _fill(template, page, total, today):
+    """Sustituye {pagina}, {total} y {fecha} en el texto del encabezado o pie."""
+    return (template.replace("{pagina}", str(page)).replace("{página}", str(page))
+            .replace("{total}", str(total)).replace("{fecha}", today))
+
+
 def _lines(doc, index):
     if index >= doc.page_count:
         return []
@@ -200,7 +229,7 @@ def process(data: bytes, action: str, options: dict, extra: bytes | None = None,
                 doc.rewrite_images(dpi_threshold=240, dpi_target=180, quality=85, bitonal=False)
             compact = _save(doc, password, encrypted, compress=True)
             return compact if len(compact) < len(data) else data
-        elif action in ("extract", "rotate", "number", "watermark"):
+        elif action in ("extract", "rotate", "number", "watermark", "headerfooter"):
             indices = _selection(options.get("range", ""), len(doc))
             if action == "extract":
                 if indices == list(range(len(doc))):
@@ -222,6 +251,22 @@ def process(data: bytes, action: str, options: dict, extra: bytes | None = None,
                 for i in indices:
                     page = doc[i]
                     page.set_rotation((page.rotation + degrees) % 360)
+            elif action == "headerfooter":
+                header, footer = options.get("header", ""), options.get("footer", "")
+                align, today = options.get("align", "center"), options.get("date", "")
+                if (not isinstance(header, str) or not isinstance(footer, str) or not isinstance(today, str)
+                        or align not in ("left", "center", "right")):
+                    raise ValueError("Opciones de encabezado y pie incorrectas.")
+                header, footer = (normalize("NFC", " ".join(t.split())) for t in (header, footer))
+                if not header and not footer:
+                    raise ValueError("Escribe el texto del encabezado, del pie o de ambos.")
+                if len(header) > 200 or len(footer) > 200 or len(today) > 40:
+                    raise ValueError("El encabezado y el pie admiten hasta 200 caracteres.")
+                font = fitz.Font("helv")
+                for i in indices:
+                    for template, top in ((header, True), (footer, False)):
+                        if template:
+                            _band(doc[i], _fill(template, i + 1, len(doc), today), top, align, font)
             elif action == "number":
                 start, position = options.get("start", 1), options.get("position", "center")
                 if type(start) is not int or position not in ("left", "center", "right"):

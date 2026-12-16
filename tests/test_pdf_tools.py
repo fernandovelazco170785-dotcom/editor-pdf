@@ -108,6 +108,40 @@ class TestPDFTools(unittest.TestCase):
         only = process(data, "number", {"range": "1,3", "start": 41})
         self.assertEqual(contents(only), ["Uno\n41", "Dos", "Tres\n42", "Cuatro"])
 
+    def test_header_and_footer_on_rotated_and_cropped_pages(self):
+        data = pdf("Uno", "Dos", "Tres", "Cuatro", rotate=True)
+        opts = {"range": "1-3", "header": "Sección de Evaluación – ESCOFFAA",
+                "footer": "Página {pagina} de {total} · {fecha}", "align": "center", "date": "16/12/2026"}
+        with fitz.open("pdf", process(data, "headerfooter", opts)) as doc:
+            for i, p in enumerate(doc):
+                if i == 3:
+                    self.assertEqual(p.get_text().strip(), "Cuatro")
+                    continue
+                self.assertEqual(p.rotation, 90 * i)
+                head = p.search_for(opts["header"])
+                foot = p.search_for(f"Página {i + 1} de 4 · 16/12/2026")
+                self.assertEqual(len(head), 1)
+                self.assertEqual(len(foot), 1)
+                top, bottom = head[0] * p.rotation_matrix, foot[0] * p.rotation_matrix
+                for box in (top, bottom):
+                    self.assertTrue(p.rect.contains(box))
+                    self.assertAlmostEqual(box.x0 + box.x1, p.rect.width, delta=1)
+                self.assertLess(top.y1, 40)
+                self.assertLess(p.rect.height - bottom.y1, 24)
+        for align in ("left", "right"):
+            with self.subTest(align=align), fitz.open(
+                    "pdf", process(data, "headerfooter", {"footer": "{pagina}", "align": align})) as doc:
+                for n, p in enumerate(doc, 1):
+                    box = p.search_for(str(n))[-1] * p.rotation_matrix
+                    if align == "left":
+                        self.assertLess(box.x0, 35)
+                    else:
+                        self.assertLess(p.rect.width - box.x1, 35)
+        for bad in ({}, {"header": "  "}, {"header": "x", "align": "top"}, {"footer": 3},
+                    {"header": "x" * 201}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                process(data, "headerfooter", bad)
+
     def test_watermark_visible_center_and_opacity(self):
         data = pdf("Uno", "Dos", "Tres", "Cuatro", "Cinco", rotate=True)
         opts = {"range": "1-4", "text": "COPIA DE REVISIÓN", "opacity": .25}

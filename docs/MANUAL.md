@@ -112,6 +112,7 @@ Las operaciones se aplican a la edición actual. Para trabajar con un intervalo 
 | Extraer páginas | Genera un PDF con las páginas elegidas, en el orden indicado. |
 | Girar páginas | Cambia la orientación de las hojas en pasos de 90°. |
 | Numerar páginas | Añade números al pie con posición y número inicial configurables. |
+| Encabezado y pie | Escribe una línea arriba, abajo o en ambos lados de las páginas elegidas. Acepta {pagina}, {total} y {fecha}. |
 | Marca de agua | Añade texto diagonal con opacidad regulable. |
 | Proteger PDF | Crea una copia con contraseña de apertura y cifrado AES-256. |
 | Comprimir PDF | Optimiza los datos y puede reducir la resolución de imágenes grandes. En archivos cifrados se conserva la resolución. Si no se reduce el tamaño, mantiene los bytes de entrada. |

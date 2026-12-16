@@ -549,7 +549,7 @@
 .documentBar .readAction svg {
   color: #405b86;
 }
-.documentBar button:is(:nth-child(4), :nth-child(6), :nth-child(8)) {
+.documentBar button.groupStart {
   margin-left: 8px;
   box-shadow: -6px 0 0 -5px #cdd8ec;
 }
@@ -603,7 +603,7 @@
     line-height: 1.1;
     padding: 4px 1px;
   }
-  .documentBar button:is(:nth-child(4), :nth-child(6), :nth-child(8)) {
+  .documentBar button.groupStart {
     margin: 0;
     box-shadow: none;
   }
@@ -629,7 +629,7 @@
     width: 14px;
     height: 14px;
   }
-  .documentBar button:is(:nth-child(4), :nth-child(6), :nth-child(8)) {
+  .documentBar button.groupStart {
     margin: 0;
     box-shadow: none;
   }
