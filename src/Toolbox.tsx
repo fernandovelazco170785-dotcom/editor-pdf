@@ -21,6 +21,7 @@ import {
   ShieldCheck,
   PanelTop,
   EyeOff,
+  Highlighter,
 } from 'lucide-react'
 import { api, prepareDoc, save, spec, type Doc, type Sheet } from './model'
 
@@ -41,6 +42,13 @@ const tools = [
     'Escribe un texto arriba y abajo de cada página, con número de página y fecha si quieres.',
     PanelTop,
     'Con encabezado',
+  ],
+  [
+    'highlight',
+    'Resaltar y anotar',
+    'Resalta cada aparición de un texto y, si quieres, le añade una nota que se ve en cualquier lector de PDF.',
+    Highlighter,
+    'Resaltado',
   ],
   ['watermark', 'Marca de agua', 'Añade texto diagonal semitransparente.', Stamp, 'Con marca'],
   [
@@ -69,6 +77,7 @@ const groups: Record<Action, string> = {
   rotate: 'pageAction',
   number: 'stampAction',
   headerfooter: 'stampAction',
+  highlight: 'stampAction',
   watermark: 'stampAction',
   redact: 'fileAction',
   protect: 'fileAction',
@@ -127,6 +136,15 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
     [align, setAlign] = useState('center')
   const [mark, setMark] = useState('BORRADOR'),
     [opacity, setOpacity] = useState(0.2)
+  const [color, setColor] = useState('yellow'),
+    [note, setNote] = useState(''),
+    [author, setAuthor] = useState(() => {
+      try {
+        return localStorage.getItem('pliego-autor') || ''
+      } catch {
+        return ''
+      }
+    })
   const [terms, setTerms] = useState(''),
     [patterns, setPatterns] = useState<string[]>([])
   const [password, setPassword] = useState(''),
@@ -195,6 +213,13 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
         .split('\n')
         .map((t) => t.trim())
         .filter(Boolean)
+      if (action === 'highlight' && !termList.length) throw Error('Escribe el texto que quieres resaltar.')
+      if (action === 'highlight')
+        try {
+          localStorage.setItem('pliego-autor', author.trim())
+        } catch {
+          // Sin almacenamiento el nombre solo vale para esta vez.
+        }
       if (action === 'redact' && !termList.length && !patterns.length)
         throw Error('Escribe el texto a tachar o elige DNI o correos.')
       if (action === 'number' && (!start || !Number.isInteger(+start)))
@@ -216,7 +241,10 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
           header,
           footer,
           align,
-          terms: action === 'redact' ? termList : undefined,
+          terms: action === 'redact' || action === 'highlight' ? termList : undefined,
+          color: action === 'highlight' ? color : undefined,
+          note: action === 'highlight' ? note : undefined,
+          author: action === 'highlight' ? author.trim() : undefined,
           patterns: action === 'redact' ? patterns : undefined,
           date: new Date().toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' }),
         }),
@@ -423,6 +451,52 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
                 </label>
               </>
             )}
+            {action === 'highlight' && (
+              <>
+                <label>
+                  Texto a resaltar, uno por línea
+                  <textarea
+                    className="field redactTerms"
+                    value={terms}
+                    rows={2}
+                    onChange={(e) => setTerms(e.target.value)}
+                  />
+                </label>
+                <div className="segments colors" role="group" aria-label="Color">
+                  {[
+                    ['yellow', 'Amarillo'],
+                    ['green', 'Verde'],
+                    ['pink', 'Rosa'],
+                    ['blue', 'Azul'],
+                  ].map(([id, label]) => (
+                    <button key={id} aria-pressed={color === id} className={'swatch ' + id} onClick={() => setColor(id)}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <label>
+                  Nota (opcional)
+                  <textarea
+                    className="field redactTerms"
+                    value={note}
+                    rows={2}
+                    maxLength={500}
+                    placeholder="Se ve al pasar el ratón o en el panel de comentarios"
+                    onChange={(e) => setNote(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Autor de la nota
+                  <input
+                    className="field"
+                    value={author}
+                    maxLength={60}
+                    placeholder="Tu nombre"
+                    onChange={(e) => setAuthor(e.target.value)}
+                  />
+                </label>
+              </>
+            )}
             {action === 'redact' && (
               <>
                 <label>
@@ -456,7 +530,7 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
                 </small>
               </>
             )}
-            {action && ['number', 'headerfooter', 'watermark', 'extract', 'rotate', 'redact'].includes(action) && (
+            {action && ['number', 'headerfooter', 'highlight', 'watermark', 'extract', 'rotate', 'redact'].includes(action) && (
               <label>
                 Páginas
                 <input

@@ -97,6 +97,20 @@ class TestEditorAPI(unittest.TestCase):
         for key in keys:
             self.request_api("original", 410, json={"key": key})
 
+    def test_highlight_kept_after_editing_and_exporting(self):
+        original = self.load(_source(1))
+        data = dict(key=original["key"], action="highlight", current="0", apply="1",
+                    options=json.dumps(dict(terms=["Texto que queda"], note="Ver anexo")),
+                    pages=(io.BytesIO(json.dumps([_page()]).encode()), "pages"))
+        revision = self.request_api("tools", data=data).get_json()["document"]
+        self.addCleanup(self.request_api, "close", 204, json={"key": revision["key"]})
+        edited = _page(items=[_text("Nota añadida")])
+        with fitz.open("pdf", self.export(revision["key"], [edited])) as d:
+            marks = list(d[0].annots(types=[fitz.PDF_ANNOT_HIGHLIGHT]))
+            self.assertEqual(len(marks), 1)
+            self.assertEqual(marks[0].info["content"], "Ver anexo")
+            self.assertIn("Nota añadida", d[0].get_text())
+
     def test_new_scan_on_copy_of_empty_page(self):
         original = self.load()
         with fitz.open() as doc:

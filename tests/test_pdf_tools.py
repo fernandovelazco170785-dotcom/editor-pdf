@@ -176,6 +176,28 @@ class TestPDFTools(unittest.TestCase):
             self.assertEqual(sample[:3], (255, 255, 255))
             self.assertEqual(pix.pixel(5, 5)[:3], (200, 30, 30))
 
+    def test_highlight_with_note_survives_reopening(self):
+        data = pdf("Plazo de entrega: 15 días", "Sin coincidencias", "PLAZO vencido")
+        opts = {"range": "1-3", "terms": ["plazo"], "color": "green",
+                "note": "Revisar con logística", "author": "Fernando"}
+        with fitz.open("pdf", process(data, "highlight", opts)) as doc:
+            counts = [len(list(p.annots(types=[fitz.PDF_ANNOT_HIGHLIGHT]))) for p in doc]
+            self.assertEqual(counts, [1, 0, 1])
+            first = doc[0]
+            annot = next(first.annots())
+            self.assertEqual(annot.info["content"], "Revisar con logística")
+            self.assertEqual(annot.info["title"], "Fernando")
+            self.assertEqual(tuple(round(c, 2) for c in annot.colors["stroke"]), (.55, .9, .45))
+            self.assertTrue(annot.rect.intersects(first.search_for("Plazo")[0]))
+            # El texto sigue siendo texto: resaltar no lo altera.
+            self.assertEqual(doc[0].get_text().strip(), "Plazo de entrega: 15 días")
+        for bad in ({}, {"terms": ["x"]}, {"terms": ["plazo"], "color": "red"},
+                    {"terms": ["plazo"], "note": "n" * 501}, {"terms": "plazo"}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                process(data, "highlight", bad)
+        with self.assertRaisesRegex(ValueError, "No se encontró"):
+            process(data, "highlight", {"terms": ["plazo"], "range": "2"})
+
     def test_redact_refuses_what_it_cannot_remove(self):
         data = pdf("Uno", "Dos")
         for bad in ({}, {"terms": []}, {"terms": "Uno"}, {"terms": ["x"]}, {"terms": ["a" * 101]},

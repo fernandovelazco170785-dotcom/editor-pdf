@@ -570,6 +570,27 @@
   height: 15px;
   margin: 0;
 }
+.toolBody .colors .swatch::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+.swatch.yellow::before {
+  background: #ffdb1a;
+}
+.swatch.green::before {
+  background: #8ce673;
+}
+.swatch.pink::before {
+  background: #ff99cc;
+}
+.swatch.blue::before {
+  background: #8cccff;
+}
 .toolBody .toolNote {
   display: flex;
   align-items: center;

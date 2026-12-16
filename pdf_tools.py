@@ -215,6 +215,45 @@ def _plain(text):
     return " ".join(normalize("NFC", text).casefold().split())
 
 
+_COLORS = {"yellow": (1, .86, .1), "green": (.55, .9, .45), "pink": (1, .6, .8), "blue": (.55, .8, 1)}
+
+
+def _variants(terms):
+    # search_for solo ignora mayúsculas sin tilde: se buscan también las formas usuales.
+    return dict.fromkeys(v for t in terms for v in (t, t.lower(), t.upper(), t.title(), t.capitalize()))
+
+
+def _highlight(doc, indices, options):
+    """Resalta el texto buscado con anotaciones estándar; la nota opcional se ve en cualquier lector."""
+    terms, color = options.get("terms", []), options.get("color", "yellow")
+    note, author = options.get("note", ""), options.get("author", "")
+    if (not isinstance(terms, list) or len(terms) > 30 or not all(isinstance(t, str) for t in terms)
+            or color not in _COLORS or not isinstance(note, str) or not isinstance(author, str)):
+        raise ValueError("Opciones de resaltado incorrectas.")
+    terms = list(dict.fromkeys(t for t in (normalize("NFC", " ".join(t.split())) for t in terms) if t))
+    if not terms:
+        raise ValueError("Escribe el texto que quieres resaltar.")
+    if any(len(t) < 2 or len(t) > 100 for t in terms) or len(note) > 500 or len(author) > 60:
+        raise ValueError("El texto admite de 2 a 100 caracteres y la nota hasta 500.")
+    note, author = normalize("NFC", note.strip()), normalize("NFC", " ".join(author.split()))
+    total = 0
+    for i in indices:
+        page = doc[i]
+        found = {}
+        for v in _variants(terms):
+            for quad in page.search_for(v, quads=True):
+                found.setdefault(tuple(round(c, 2) for c in quad.rect), quad)
+        for quad in found.values():
+            annot = page.add_highlight_annot(quad)
+            annot.set_colors(stroke=_COLORS[color])
+            if note or author:
+                annot.set_info(content=note, title=author)
+            annot.update()
+            total += 1
+    if not total:
+        raise ValueError("No se encontró ese texto en las páginas elegidas. Si es un escaneo, reconoce el texto con OCR primero.")
+
+
 def _redact(doc, indices, options):
     """Tacha de verdad: borra el texto, la imagen debajo y los datos repetidos fuera de la página."""
     terms, patterns = options.get("terms", []), options.get("patterns", [])
@@ -240,9 +279,7 @@ def _redact(doc, indices, options):
             if leftover(str(widget.field_value or "")):
                 raise ValueError(f"La página {i + 1} tiene un campo de formulario con ese dato. "
                                  "Bórralo del campo y vuelve a tachar.")
-        # search_for solo ignora mayúsculas sin tilde: se buscan también las formas usuales.
-        variants = dict.fromkeys(v for t in terms for v in (t, t.lower(), t.upper(), t.title(), t.capitalize()))
-        boxes = list({tuple(box): box for v in variants for box in page.search_for(v)}.values())
+        boxes = list({tuple(box): box for v in _variants(terms) for box in page.search_for(v)}.values())
         for word in page.get_text("words"):
             if any(r.search(word[4]) for r in regex):
                 boxes.append(fitz.Rect(word[:4]))
@@ -304,7 +341,7 @@ def process(data: bytes, action: str, options: dict, extra: bytes | None = None,
                 doc.rewrite_images(dpi_threshold=240, dpi_target=180, quality=85, bitonal=False)
             compact = _save(doc, password, encrypted, compress=True)
             return compact if len(compact) < len(data) else data
-        elif action in ("extract", "rotate", "number", "watermark", "headerfooter", "redact"):
+        elif action in ("extract", "rotate", "number", "watermark", "headerfooter", "redact", "highlight"):
             indices = _selection(options.get("range", ""), len(doc))
             if action == "extract":
                 if indices == list(range(len(doc))):
@@ -321,6 +358,8 @@ def process(data: bytes, action: str, options: dict, extra: bytes | None = None,
                 doc.select(indices)
             elif action == "redact":
                 _redact(doc, indices, options)
+            elif action == "highlight":
+                _highlight(doc, indices, options)
             elif action == "rotate":
                 degrees = options.get("degrees")
                 if type(degrees) is not int or degrees % 90:

@@ -117,6 +117,7 @@ Las operaciones se aplican a la edición actual. Para trabajar con un intervalo 
 | Girar páginas | Cambia la orientación de las hojas en pasos de 90°. |
 | Numerar páginas | Añade números al pie con posición y número inicial configurables. |
 | Encabezado y pie | Escribe una línea arriba, abajo o en ambos lados de las páginas elegidas. Acepta {pagina}, {total} y {fecha}. |
+| Resaltar y anotar | Resalta cada aparición de un texto con un color y, si quieres, una nota con tu nombre. Son anotaciones estándar: se ven en Acrobat, Edge o Chrome y en su panel de comentarios. El botón **Resaltar** de la barra de edición sigue sirviendo para marcar una zona a mano. |
 | Marca de agua | Añade texto diagonal con opacidad regulable. |
 | Tachar datos | Borra de verdad el texto que escribas, los DNI de 8 dígitos o los correos: quita las letras, los píxeles de las imágenes debajo y el dato en las propiedades y marcadores del archivo. Si el texto está partido en dos líneas o dentro de un campo de formulario, avisa y no aplica nada. En escaneos, usa OCR antes. Revisa el resultado antes de enviarlo. |
 | Proteger PDF | Crea una copia con contraseña de apertura y cifrado AES-256. |
