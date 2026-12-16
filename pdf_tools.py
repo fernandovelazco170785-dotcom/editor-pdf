@@ -204,6 +204,81 @@ def _compare(original, other):
     return result
 
 
+_PATTERNS = {
+    # DNI peruano: ocho dígitos solos.
+    "dni": re.compile(r"(?<!\d)\d{8}(?!\d)"),
+    "email": re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"),
+}
+
+
+def _plain(text):
+    return " ".join(normalize("NFC", text).casefold().split())
+
+
+def _redact(doc, indices, options):
+    """Tacha de verdad: borra el texto, la imagen debajo y los datos repetidos fuera de la página."""
+    terms, patterns = options.get("terms", []), options.get("patterns", [])
+    if (not isinstance(terms, list) or not isinstance(patterns, list) or len(terms) > 30
+            or not all(isinstance(t, str) for t in terms) or any(p not in _PATTERNS for p in patterns)):
+        raise ValueError("Opciones de tachado incorrectas.")
+    terms = list(dict.fromkeys(t for t in (normalize("NFC", " ".join(t.split())) for t in terms) if t))
+    if any(len(t) < 2 or len(t) > 100 for t in terms):
+        raise ValueError("Cada texto a tachar debe tener de 2 a 100 caracteres.")
+    if not terms and not patterns:
+        raise ValueError("Escribe el texto a tachar o elige DNI o correos.")
+    regex = [_PATTERNS[p] for p in dict.fromkeys(patterns)]
+    wanted = [_plain(t) for t in terms]
+
+    def leftover(text):
+        plain = _plain(text)
+        return any(t in plain for t in wanted) or any(r.search(text) for r in regex)
+
+    total = 0
+    for i in indices:
+        page = doc[i]
+        for widget in page.widgets() or []:
+            if leftover(str(widget.field_value or "")):
+                raise ValueError(f"La página {i + 1} tiene un campo de formulario con ese dato. "
+                                 "Bórralo del campo y vuelve a tachar.")
+        # search_for solo ignora mayúsculas sin tilde: se buscan también las formas usuales.
+        variants = dict.fromkeys(v for t in terms for v in (t, t.lower(), t.upper(), t.title(), t.capitalize()))
+        boxes = list({tuple(box): box for v in variants for box in page.search_for(v)}.values())
+        for word in page.get_text("words"):
+            if any(r.search(word[4]) for r in regex):
+                boxes.append(fitz.Rect(word[:4]))
+        for annot in list(page.annots() or []):
+            info = annot.info
+            if leftover(info.get("content", "") + " " + info.get("title", "")):
+                page.delete_annot(annot)
+        for box in boxes:
+            page.add_redact_annot(box, fill=(0, 0, 0))
+        if boxes:
+            page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_PIXELS)
+            total += len(boxes)
+        if leftover(page.get_text()):
+            raise ValueError(f"No se pudo tachar todo en la página {i + 1}: el texto está partido en "
+                             "varias líneas o con otro espaciado. Tacha esa parte por separado.")
+    if not total:
+        raise ValueError("No se encontró ese texto en las páginas elegidas. Si es un escaneo, reconoce el texto con OCR primero.")
+    # El mismo dato puede repetirse en las propiedades del archivo y en los marcadores.
+    def scrub(text):
+        for t in terms:
+            text = re.sub(re.escape(t), "█████", text, flags=re.IGNORECASE)
+        for r in regex:
+            text = r.sub("█████", text)
+        return text
+    meta = doc.metadata or {}
+    clean = {k: scrub(v) for k, v in meta.items() if isinstance(v, str) and k in
+             ("title", "author", "subject", "keywords", "creator", "producer")}
+    if any(clean[k] != meta.get(k) for k in clean):
+        doc.set_metadata(clean)
+    toc = doc.get_toc(simple=False)
+    if any(leftover(entry[1]) for entry in toc):
+        doc.set_toc([[e[0], scrub(e[1]), *e[2:]] for e in toc])
+    if leftover(doc.get_xml_metadata() or ""):
+        doc.del_xml_metadata()
+
+
 def process(data: bytes, action: str, options: dict, extra: bytes | None = None,
             password: str = "") -> bytes | dict:
     """Genera un PDF o, para compare, las diferencias textuales por página."""
@@ -229,7 +304,7 @@ def process(data: bytes, action: str, options: dict, extra: bytes | None = None,
                 doc.rewrite_images(dpi_threshold=240, dpi_target=180, quality=85, bitonal=False)
             compact = _save(doc, password, encrypted, compress=True)
             return compact if len(compact) < len(data) else data
-        elif action in ("extract", "rotate", "number", "watermark", "headerfooter"):
+        elif action in ("extract", "rotate", "number", "watermark", "headerfooter", "redact"):
             indices = _selection(options.get("range", ""), len(doc))
             if action == "extract":
                 if indices == list(range(len(doc))):
@@ -244,6 +319,8 @@ def process(data: bytes, action: str, options: dict, extra: bytes | None = None,
                             selected.insert_pdf(doc, from_page=i, to_page=i)
                         return _save(selected, "", False)
                 doc.select(indices)
+            elif action == "redact":
+                _redact(doc, indices, options)
             elif action == "rotate":
                 degrees = options.get("degrees")
                 if type(degrees) is not int or degrees % 90:

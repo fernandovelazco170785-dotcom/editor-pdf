@@ -553,6 +553,23 @@
   margin-left: 8px;
   box-shadow: -6px 0 0 -5px #cdd8ec;
 }
+.toolBody .redactTerms {
+  height: auto;
+  padding: 8px 9px;
+  resize: vertical;
+  font-family: inherit;
+}
+.toolBody .checkRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 480;
+}
+.toolBody .checkRow input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+}
 .toolBody .toolNote {
   display: flex;
   align-items: center;

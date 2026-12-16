@@ -142,6 +142,59 @@ class TestPDFTools(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 process(data, "headerfooter", bad)
 
+    def test_redact_removes_text_image_pixels_and_metadata(self):
+        stream = io.BytesIO()
+        Image.new("RGB", (400, 100), (200, 30, 30)).save(stream, "PNG")
+        with fitz.open() as doc:
+            p = doc.new_page(width=500, height=400)
+            p.insert_image(fitz.Rect(40, 60, 440, 160), stream=stream.getvalue())
+            p.insert_text((50, 100), "Titular: Juan Pérez, DNI 45678912", fontsize=12)
+            p.insert_text((50, 200), "Correo juan.perez@ejemplo.pe y texto que queda", fontsize=12)
+            p.insert_text((50, 230), "JUAN PÉREZ firma conforme", fontsize=12)
+            doc.new_page(width=500, height=400).insert_text((50, 100), "Juan Pérez en la página 2", fontsize=12)
+            doc.set_metadata({"title": "Informe de Juan Pérez", "author": "Mesa de partes"})
+            doc.set_toc([[1, "Datos de Juan Pérez", 1], [1, "Anexo", 2]])
+            data = doc.tobytes()
+        out = process(data, "redact", {"range": "1", "terms": ["  juan   pérez "], "patterns": ["dni", "email"]})
+        with fitz.open("pdf", out) as doc:
+            first = doc[0]
+            text = first.get_text()
+            for gone in ("Juan", "JUAN", "45678912", "@ejemplo"):
+                self.assertNotIn(gone, text)
+                self.assertNotIn(gone.encode(), first.read_contents())
+            for kept in ("Titular:", "texto que queda", "firma conforme"):
+                self.assertIn(kept, text)
+            self.assertIn("Juan Pérez", doc[1].get_text())
+            self.assertEqual(doc.metadata["title"], "Informe de █████")
+            self.assertEqual(doc.metadata["author"], "Mesa de partes")
+            self.assertEqual([e[1] for e in doc.get_toc()], ["Datos de █████", "Anexo"])
+            # Los píxeles de la imagen bajo el tachado se borran, no solo se tapan.
+            xref = first.get_images()[0][0]
+            pix = fitz.Pixmap(doc, xref)
+            box = first.search_for("Titular:")[0]
+            sample = pix.pixel(int((box.x1 + 30 - 40) / 400 * pix.width), int((box.y0 + box.y1) / 2 - 60) * pix.height // 100)
+            self.assertEqual(sample[:3], (255, 255, 255))
+            self.assertEqual(pix.pixel(5, 5)[:3], (200, 30, 30))
+
+    def test_redact_refuses_what_it_cannot_remove(self):
+        data = pdf("Uno", "Dos")
+        for bad in ({}, {"terms": []}, {"terms": "Uno"}, {"terms": ["x"]}, {"terms": ["a" * 101]},
+                    {"patterns": ["telefono"]}, {"terms": [3]}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                process(data, "redact", bad)
+        with self.assertRaisesRegex(ValueError, "No se encontró"):
+            process(data, "redact", {"terms": ["Siete"]})
+        with fitz.open() as doc:
+            page = doc.new_page()
+            field = fitz.Widget()
+            field.field_name, field.field_type = "nombre", fitz.PDF_WIDGET_TYPE_TEXT
+            field.rect, field.field_value = fitz.Rect(50, 50, 250, 80), "Juan Pérez"
+            page.add_widget(field)
+            page.insert_text((50, 120), "Juan Pérez", fontsize=12)
+            form = doc.tobytes()
+        with self.assertRaisesRegex(ValueError, "campo de formulario"):
+            process(form, "redact", {"terms": ["Juan Pérez"]})
+
     def test_watermark_visible_center_and_opacity(self):
         data = pdf("Uno", "Dos", "Tres", "Cuatro", "Cinco", rotate=True)
         opts = {"range": "1-4", "text": "COPIA DE REVISIÓN", "opacity": .25}

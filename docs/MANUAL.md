@@ -118,6 +118,7 @@ Las operaciones se aplican a la edición actual. Para trabajar con un intervalo 
 | Numerar páginas | Añade números al pie con posición y número inicial configurables. |
 | Encabezado y pie | Escribe una línea arriba, abajo o en ambos lados de las páginas elegidas. Acepta {pagina}, {total} y {fecha}. |
 | Marca de agua | Añade texto diagonal con opacidad regulable. |
+| Tachar datos | Borra de verdad el texto que escribas, los DNI de 8 dígitos o los correos: quita las letras, los píxeles de las imágenes debajo y el dato en las propiedades y marcadores del archivo. Si el texto está partido en dos líneas o dentro de un campo de formulario, avisa y no aplica nada. En escaneos, usa OCR antes. Revisa el resultado antes de enviarlo. |
 | Proteger PDF | Crea una copia con contraseña de apertura y cifrado AES-256. |
 | Comprimir PDF | Optimiza los datos y puede reducir la resolución de imágenes grandes. En archivos cifrados se conserva la resolución. Si no se reduce el tamaño, mantiene los bytes de entrada. |
 | Comparar versiones | Compara líneas de texto por número de página, con informe descargable y análisis opcional por IA. No detecta cambios puramente visuales. |

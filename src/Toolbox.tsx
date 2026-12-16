@@ -20,6 +20,7 @@ import {
   Check,
   ShieldCheck,
   PanelTop,
+  EyeOff,
 } from 'lucide-react'
 import { api, prepareDoc, save, spec, type Doc, type Sheet } from './model'
 
@@ -43,6 +44,13 @@ const tools = [
   ],
   ['watermark', 'Marca de agua', 'Añade texto diagonal semitransparente.', Stamp, 'Con marca'],
   [
+    'redact',
+    'Tachar datos',
+    'Borra del PDF el texto que indiques, los DNI o los correos. No solo los tapa: el dato desaparece.',
+    EyeOff,
+    'Tachado',
+  ],
+  [
     'protect',
     'Proteger PDF',
     'Protege el documento con una contraseña de apertura.',
@@ -62,6 +70,7 @@ const groups: Record<Action, string> = {
   number: 'stampAction',
   headerfooter: 'stampAction',
   watermark: 'stampAction',
+  redact: 'fileAction',
   protect: 'fileAction',
   compress: 'fileAction',
   compare: 'readAction',
@@ -118,6 +127,8 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
     [align, setAlign] = useState('center')
   const [mark, setMark] = useState('BORRADOR'),
     [opacity, setOpacity] = useState(0.2)
+  const [terms, setTerms] = useState(''),
+    [patterns, setPatterns] = useState<string[]>([])
   const [password, setPassword] = useState(''),
     [repeat, setRepeat] = useState('')
   const [diff, setDiff] = useState<Diff>(),
@@ -180,6 +191,12 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
         throw Error('Escribe el texto del encabezado, del pie o de ambos.')
       if (action === 'merge' && (!after.trim() || !Number.isInteger(+after) || +after < 0 || +after > pages.length))
         throw Error('Indica después de qué página insertar, del 0 al ' + pages.length + '.')
+      const termList = terms
+        .split('\n')
+        .map((t) => t.trim())
+        .filter(Boolean)
+      if (action === 'redact' && !termList.length && !patterns.length)
+        throw Error('Escribe el texto a tachar o elige DNI o correos.')
       if (action === 'number' && (!start || !Number.isInteger(+start)))
         throw Error('El número de inicio debe ser entero.')
       const data = new FormData()
@@ -199,6 +216,8 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
           header,
           footer,
           align,
+          terms: action === 'redact' ? termList : undefined,
+          patterns: action === 'redact' ? patterns : undefined,
           date: new Date().toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' }),
         }),
       )
@@ -404,7 +423,40 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
                 </label>
               </>
             )}
-            {action && ['number', 'headerfooter', 'watermark', 'extract', 'rotate'].includes(action) && (
+            {action === 'redact' && (
+              <>
+                <label>
+                  Texto a tachar, uno por línea
+                  <textarea
+                    className="field redactTerms"
+                    value={terms}
+                    rows={3}
+                    placeholder={'Por ejemplo, un nombre\no un número de expediente'}
+                    onChange={(e) => setTerms(e.target.value)}
+                  />
+                </label>
+                {[
+                  ['dni', 'Todos los DNI (8 dígitos)'],
+                  ['email', 'Todos los correos electrónicos'],
+                ].map(([id, label]) => (
+                  <label className="checkRow" key={id}>
+                    <input
+                      type="checkbox"
+                      checked={patterns.includes(id)}
+                      onChange={(e) =>
+                        setPatterns(e.target.checked ? [...patterns, id] : patterns.filter((p) => p !== id))
+                      }
+                    />
+                    {label}
+                  </label>
+                ))}
+                <small>
+                  Solo encuentra texto digital. En un escaneo, reconoce el texto con OCR antes de tachar. Revisa el
+                  resultado antes de enviar el PDF.
+                </small>
+              </>
+            )}
+            {action && ['number', 'headerfooter', 'watermark', 'extract', 'rotate', 'redact'].includes(action) && (
               <label>
                 Páginas
                 <input
