@@ -1908,7 +1908,12 @@ function App() {
                   {mixedScan && <option value="page">Imágenes de la página {i + 1}</option>}
                   {!!scans && <option value="all">Todas las páginas escaneadas ({scans})</option>}
                 </select>
-                <select className="field" value={lang} onChange={(e) => setLang(e.target.value)}>
+                <select
+                  className="field"
+                  aria-label="Idioma del reconocimiento"
+                  value={lang}
+                  onChange={(e) => setLang(e.target.value)}
+                >
                   <option value="spa+eng">Español e inglés</option>
                   <option value="spa">Español</option>
                   <option value="eng">Inglés</option>
