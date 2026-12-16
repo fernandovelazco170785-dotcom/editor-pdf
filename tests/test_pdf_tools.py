@@ -49,6 +49,18 @@ class TestPDFTools(unittest.TestCase):
         self.assertEqual(process(combined, "extract", {"range": " "}), combined)
         self.assertEqual(contents(a), ["Uno", "Dos", "Tres"])
 
+    def test_merge_at_requested_position(self):
+        a, b = pdf("Uno", "Dos", "Tres"), pdf("Nuevo A", "Nuevo B")
+        self.assertEqual(contents(process(a, "merge", {"after": 0}, b)),
+                         ["Nuevo A", "Nuevo B", "Uno", "Dos", "Tres"])
+        self.assertEqual(contents(process(a, "merge", {"after": 1}, b)),
+                         ["Uno", "Nuevo A", "Nuevo B", "Dos", "Tres"])
+        self.assertEqual(contents(process(a, "merge", {"after": 3}, b)),
+                         ["Uno", "Dos", "Tres", "Nuevo A", "Nuevo B"])
+        for after in (-1, 4, "1", 1.5, True):
+            with self.subTest(after=after), self.assertRaises(ValueError):
+                process(a, "merge", {"after": after}, b)
+
     def test_rotate_relative_and_negative(self):
         data = pdf("Uno", "Dos", "Tres", "Cuatro", rotate=True)
         out = process(data, "rotate", {"range": "1-2,2,4", "degrees": -90})

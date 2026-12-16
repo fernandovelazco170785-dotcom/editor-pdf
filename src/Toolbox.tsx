@@ -23,7 +23,7 @@ import {
 import { api, prepareDoc, save, spec, type Doc, type Sheet } from './model'
 
 const tools = [
-  ['merge', 'Unir PDF', 'Añade otro documento al final.', FileStack, 'Unido'],
+  ['merge', 'Unir PDF', 'Añade otro documento al final o en la posición que elijas.', FileStack, 'Unido'],
   [
     'extract',
     'Extraer páginas',
@@ -89,6 +89,7 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
   const [file, setFile] = useState<File>(),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false)
+  const [after, setAfter] = useState(String(pages.length))
   const [start, setStart] = useState('1'),
     [position, setPosition] = useState('right')
   const [mark, setMark] = useState('BORRADOR'),
@@ -151,6 +152,8 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
         throw Error('Introduce dos veces la misma contraseña.')
       if ((action === 'merge' || action === 'compare') && !file) throw Error('Selecciona el segundo PDF.')
       if (action === 'watermark' && !mark.trim()) throw Error('Escribe una marca de agua.')
+      if (action === 'merge' && (!after.trim() || !Number.isInteger(+after) || +after < 0 || +after > pages.length))
+        throw Error('Indica después de qué página insertar, del 0 al ' + pages.length + '.')
       if (action === 'number' && (!start || !Number.isInteger(+start)))
         throw Error('El número de inicio debe ser entero.')
       const data = new FormData()
@@ -166,6 +169,7 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
           text: mark,
           opacity,
           password: action === 'protect' ? password : undefined,
+          after: action === 'merge' ? +after : undefined,
         }),
       )
       data.set('action', action)
@@ -185,7 +189,7 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
         }
         const next = prepareDoc(result.document)
         const position =
-          action === 'extract' ? 0 : action === 'merge' ? pages.length : (result.focus ?? current)
+          action === 'extract' ? 0 : action === 'merge' ? +after : (result.focus ?? current)
         const status =
           action === 'compress'
             ? kb(result.previous) + ' → ' + kb(next.bytes)
@@ -320,6 +324,20 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
                   accept=".pdf"
                   onChange={(e) => setFile(e.target.files?.[0])}
                 />
+              </label>
+            )}
+            {action === 'merge' && (
+              <label>
+                Insertar después de la página
+                <input
+                  className="field"
+                  type="number"
+                  min={0}
+                  max={pages.length}
+                  value={after}
+                  onChange={(e) => setAfter(e.target.value)}
+                />
+                <small>Escribe 0 para ponerlo al principio. Con {pages.length} queda al final.</small>
               </label>
             )}
             {action && ['number', 'watermark', 'extract', 'rotate'].includes(action) && (

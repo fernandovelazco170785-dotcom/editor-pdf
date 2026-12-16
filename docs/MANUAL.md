@@ -108,7 +108,7 @@ Las operaciones se aplican a la edición actual. Para trabajar con un intervalo 
 
 | Herramienta | Qué hace |
 |---|---|
-| Unir PDF | Añade otro PDF al final. |
+| Unir PDF | Añade otro PDF al final o después de la página que indiques (0 lo pone al principio). |
 | Extraer páginas | Genera un PDF con las páginas elegidas, en el orden indicado. |
 | Girar páginas | Cambia la orientación de las hojas en pasos de 90°. |
 | Numerar páginas | Añade números al pie con posición y número inicial configurables. |
