@@ -160,6 +160,8 @@ class AIEngine(unittest.TestCase):
                     self.assertNotIn("Authorization", call.kwargs["headers"])
                 if provider == "anthropic":
                     self.assertEqual(call.kwargs["headers"]["anthropic-version"], "2026-10-21")
+                    self.assertEqual(call.kwargs["headers"]["x-api-key"], req["apiKey"])
+                    self.assertNotIn("Authorization", call.kwargs["headers"])
                 body = json.loads(call.kwargs["body"])
                 self.assertEqual(body["model"], model)
                 self.assertIn("123 m²", str(body))

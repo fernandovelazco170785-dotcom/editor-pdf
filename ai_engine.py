@@ -256,7 +256,9 @@ def _cloud(req, provider, model, system, user):
     if provider == "openai":
         payload = dict(model=model, instructions=system, input=user, max_output_tokens=8192, store=False)
     elif provider == "anthropic":
-        headers["anthropic-version"] = "2026-10-21"
+        # La API de Anthropic recibe las claves de API en x-api-key.
+        # Authorization: Bearer queda para tokens OAuth, no para claves sk-ant-api.
+        headers = {"x-api-key": key, "anthropic-version": "2026-10-21"}
         payload = dict(model=model, system=system, max_tokens=8192,
                        messages=[{"role": "user", "content": user}])
     elif provider == "gemini":
