@@ -58,6 +58,7 @@ import { responsePages, replacedText, type Target } from './assistantText'
 import logo from './mark.svg'
 import { Canvas, Thumb } from './Canvas'
 import { Inspector } from './Inspector'
+import { version } from '../package.json'
 import {
   api,
   ApiError,
@@ -1088,7 +1089,7 @@ function App() {
           <header>
             <div className="brand">
               <img src={logo} alt="" />
-              <span>Pliego 3.2.1</span>
+              <span>Pliego {version}</span>
             </div>
             <i className="separator" />
             <div className="popover filename">

@@ -1,11 +1,14 @@
 """Empaqueta un ejecutable autónomo después de generar la interfaz."""
 from pathlib import Path
 import subprocess
+import json
 import sys
 import pymupdf as fitz
 from PIL import Image
 
 root = Path(__file__).resolve().parent
+# La versión se toma de package.json para no repetirla en varios archivos.
+version = json.loads((root / "package.json").read_text(encoding="utf-8"))["version"]
 icon = root / "build" / "pliego.ico"
 icon.parent.mkdir(exist_ok=True)
 with fitz.open("src/mark.svg") as mark:
@@ -16,7 +19,7 @@ with fitz.open("src/mark.svg") as mark:
 
 subprocess.run([
     sys.executable, "-m", "PyInstaller", "--noconfirm", "--windowed", "--onefile",
-    "--name", "Pliego 3.2.1", "--icon", str(icon), "--specpath", "build",
+    "--name", f"Pliego {version}", "--icon", str(icon), "--specpath", "build",
     "--collect-submodules", "fontTools.ttLib.tables",
     "--add-data", f"{root / 'web'};web",
     "--add-data", f"{root / 'assets' / 'demo.pdf'};assets",
