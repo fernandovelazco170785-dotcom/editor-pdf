@@ -600,8 +600,8 @@ function App() {
       setBusy('')
     }
   }
-  async function download(asProject = false, confirmed = false) {
-    if (!doc) return
+  async function download(asProject = false, confirmed = false): Promise<boolean> {
+    if (!doc) return false
     setMenu('')
     setEditing(false)
     if (!confirmed && !asProject) {
@@ -615,7 +615,7 @@ function App() {
             '. Puedes revisarlos en Vista previa antes de exportar.',
         )
         setModal('warning')
-        return
+        return false
       }
     }
     setModal(undefined)
@@ -633,11 +633,18 @@ function App() {
       save(blob, name)
       setDirty(false)
       notify('Descarga preparada · ' + name)
+      return true
     } catch (e) {
       fail(e)
+      return false
     } finally {
       setBusy('')
     }
+  }
+  async function saveThenOpen() {
+    // Guarda el proyecto actual y, si salió bien, abre el documento pendiente.
+    const pending = source.current
+    if (await download(true)) await load(pending)
   }
   function commitRevision(next: Doc, snapshot: Snapshot, info: string) {
     apply(snapshot)
@@ -1937,8 +1944,8 @@ function App() {
                 <div className="buttons">
                   {cancel}
                   <button onClick={() => load(source.current)}>Descartar y abrir</button>
-                  <button className="primary" onClick={() => download(true)}>
-                    Guardar proyecto
+                  <button className="primary" onClick={saveThenOpen}>
+                    Guardar proyecto y abrir
                   </button>
                 </div>
               </>
