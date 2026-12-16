@@ -360,14 +360,18 @@ export async function openFile(source: Source, password = ''): Promise<Doc> {
     const scanned = new Map<string, Block[]>()
     for (const p of restore.pages) {
       if (
-        (p.src !== null && !doc.pages[p.src]) ||
+        (p.src !== null && (!Number.isInteger(p.src) || !doc.pages[p.src])) ||
         !Array.isArray(p.blocks) ||
         !Array.isArray(p.hidden) ||
         !(p.w > 0 && p.h > 0)
       )
         throw Error('No se pudo recuperar esta página del proyecto.')
+      const ids = new Set<string>()
       for (const b of p.blocks) {
         if (
+          typeof b.id !== 'string' ||
+          !b.id ||
+          ids.has(b.id) ||
           !['text', 'mark', 'image'].includes(b.kind) ||
           typeof b.text !== 'string' ||
           !/^#[a-f0-9]{6}$/i.test(b.color) ||
@@ -376,6 +380,7 @@ export async function openFile(source: Source, password = ''): Promise<Doc> {
           (b.kind === 'image' && !b.embedded && !b.data?.match(/^data:image\/(jpeg|png);base64,/))
         )
           throw Error('El proyecto contiene un objeto inválido.')
+        ids.add(b.id)
         if (!doc.fonts.includes(b.font)) b.font = 'Arial'
       }
       if (p.src !== null) {
