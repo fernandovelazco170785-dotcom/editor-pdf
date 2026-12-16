@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useState, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ChevronDown,
@@ -60,6 +60,7 @@ import logo from './mark.svg'
 import { Canvas, Thumb } from './Canvas'
 import { Inspector } from './Inspector'
 import { version } from '../package.json'
+import { AUTOSAVE_MS, createAutosaver, idbStore, recoveryAge, shouldAutosave, type Recovery } from './recovery'
 import { addSignature, clearBackground, fitSize, listSignatures, removeSignature, type Signature } from './signatures'
 import { allowWrite, canSaveToDisk, droppedHandle, kindFor, pickToOpen, pickToSave, suggestedName, writeFile, type DiskFile } from './files'
 import {
@@ -101,7 +102,7 @@ const exportFormats = {
 }
 type ExportKind = keyof typeof exportFormats
 type SaveMode = 'download' | 'save' | 'saveAs'
-type Modal = 'convert' | 'password' | 'rename' | 'ocr' | 'help' | 'discard' | 'warning' | 'error'
+type Modal = 'convert' | 'password' | 'rename' | 'ocr' | 'help' | 'discard' | 'recover' | 'warning' | 'error'
 const labels = {
   convert: 'Exportar el documento',
   password: 'PDF protegido',
@@ -109,6 +110,7 @@ const labels = {
   ocr: 'Reconocer texto',
   help: 'Cómo editar en Pliego',
   discard: 'Cambiar de documento',
+  recover: 'Recuperar trabajo sin guardar',
   warning: 'Revisar antes de exportar',
   error: 'No se pudo completar la operación',
 }
@@ -190,6 +192,15 @@ function App() {
       return []
     }
   })
+  // Copia automática del proyecto en este navegador; se borra al guardar o al descartar.
+  const autosaver = useMemo(() => {
+    try {
+      return createAutosaver(idbStore())
+    } catch {
+      return null
+    }
+  }, [])
+  const [recovered, setRecovered] = useState<Recovery | null>(null)
   const surface = useRef<HTMLDivElement>(null),
     notice = useRef(0),
     dragPage = useRef(-1)
@@ -583,12 +594,14 @@ function App() {
       document.title = next.name + ' · Pliego'
       disk.current = pendingDisk.current
       if (!mobile) setRight(true)
+      return true
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
         setInput('')
         setModal('password')
         setError(password ? 'Contraseña incorrecta. ' + e.message : e.message)
       } else fail(e)
+      return false
     } finally {
       setBusy('')
     }
@@ -721,12 +734,14 @@ function App() {
         setDoc((d) => (d ? { ...d, name: shown } : d))
         document.title = shown + ' · Pliego'
         setDirty(false)
+        autosaver?.clear().catch(() => {})
         notify('Guardado · ' + saved.name)
         return true
       }
       const name = basename(doc.name) + (project_ ? '.pliego' : ' - editado.pdf')
       save(blob, name)
       setDirty(false)
+      autosaver?.clear().catch(() => {})
       notify('Descarga preparada · ' + name)
       return true
     } catch (e) {
@@ -735,6 +750,23 @@ function App() {
     } finally {
       setBusy('')
     }
+  }
+  async function recover() {
+    const copy = recovered
+    if (!copy) return
+    setRecovered(null)
+    pendingDisk.current = null
+    const file = new File([copy.data], copy.name.replace(/\.pdf$/i, '') + ' (recuperado).pliego')
+    // El trabajo recuperado sigue sin guardar hasta que el usuario lo guarde.
+    if (await load(file)) {
+      setDirty(true)
+      notify('Trabajo recuperado. Guárdalo para conservarlo.')
+    }
+  }
+  function forgetRecovery() {
+    setRecovered(null)
+    setModal(undefined)
+    autosaver?.clear().catch(() => {})
   }
   async function saveThenOpen() {
     // Guarda el proyecto actual y, si salió bien, abre el documento pendiente.
@@ -944,7 +976,26 @@ function App() {
   }
   useEffect(() => {
     load(new URLSearchParams(location.search).get('ejemplo') === 'estructura' ? 'structure' : 'demo')
+    autosaver
+      ?.read()
+      .then((copy) => {
+        if (!copy) return
+        setRecovered(copy)
+        setModal('recover')
+      })
+      .catch(() => {})
   }, [])
+  const latest = useRef({ doc, pages })
+  latest.current = { doc, pages }
+  useEffect(() => {
+    if (!dirty || !autosaver || !shouldAutosave(doc)) return
+    const id = setInterval(() => {
+      const { doc: d, pages: list } = latest.current
+      if (!d || !dirty) return
+      autosaver.save(d, () => project({ ...d, pages: list })).catch(() => {})
+    }, AUTOSAVE_MS)
+    return () => clearInterval(id)
+  }, [dirty, !!doc && shouldAutosave(doc)])
   useEffect(() => {
     const narrow = matchMedia('(max-width:860px)')
     const updatePanels = () => {
@@ -2099,6 +2150,20 @@ function App() {
                 </div>
               </>
             )}
+            {modal === 'recover' && recovered && (
+              <>
+                <p>
+                  Hay una copia automática de <b>{recovered.name}</b> de {recoveryAge(recovered.time)} con
+                  cambios que no se guardaron. ¿Quieres recuperarla?
+                </p>
+                <div className="buttons">
+                  <button onClick={forgetRecovery}>Descartar copia</button>
+                  <button className="primary" onClick={recover}>
+                    Recuperar
+                  </button>
+                </div>
+              </>
+            )}
             {modal === 'discard' && (
               <>
                 <p>
@@ -2107,7 +2172,14 @@ function App() {
                 </p>
                 <div className="buttons">
                   {cancel}
-                  <button onClick={() => load(source.current)}>Descartar y abrir</button>
+                  <button
+                    onClick={() => {
+                      autosaver?.clear().catch(() => {})
+                      load(source.current)
+                    }}
+                  >
+                    Descartar y abrir
+                  </button>
                   <button className="primary" onClick={saveThenOpen}>
                     Guardar proyecto y abrir
                   </button>

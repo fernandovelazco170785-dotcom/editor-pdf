@@ -38,6 +38,8 @@ const page = await browser.newPage({ viewport: { width: 1440, height: 948 } })
 await page.addInitScript(() => {
   // Sin File System Access, Pliego descarga los archivos como antes; estas pruebas esperan descargas.
   for (const k of ['showOpenFilePicker', 'showSaveFilePicker']) Object.defineProperty(window, k, { value: undefined, configurable: true })
+  // Sin copias automáticas entre pruebas.
+  Object.defineProperty(window, 'indexedDB', { value: undefined, configurable: true })
 })
 page.setDefaultTimeout(8000)
 const t = (title) => page.getByTitle(title, { exact: true })

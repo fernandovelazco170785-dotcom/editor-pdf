@@ -157,7 +157,7 @@ En Chrome y Edge, Pliego guarda como un editor de escritorio: **Guardar** escrib
 | Ctrl+Mayús+S | **Guardar como…**: elige carpeta, nombre y tipo. Sin Chrome ni Edge, descarga un proyecto .pliego. |
 | Ctrl+O | Abre un PDF o proyecto. El programa avisa si hay cambios sin guardar. |
 
-Guarda antes de cerrar la pestaña. La sesión de edición se mantiene en memoria y no hay guardado automático. Los proyectos pueden contener el texto y las imágenes previas a la edición, aunque los hayas borrado. El historial de deshacer solo está disponible en la sesión abierta. No compartas un proyecto si solo quieres entregar el resultado final. Para los PDF cifrados, usa **Exportar PDF**. Se mantiene la protección y se desactiva el formato de proyecto sin cifrar. Los documentos con firmas digitales detectadas requieren una copia sin firmar.
+Mientras haya cambios sin guardar, Pliego hace cada minuto y medio una copia automática del proyecto en este navegador. Si la pestaña o el programa se cierran sin guardar, al volver a abrir Pliego te ofrece **Recuperar** o **Descartar copia**. La copia se borra al guardar o al descartar los cambios, y nunca sale de tu equipo. No se hace copia de los PDF protegidos con contraseña ni de documentos de más de 150 MB, así que guárdalos antes de cerrar. Los proyectos pueden contener el texto y las imágenes previas a la edición, aunque los hayas borrado. El historial de deshacer solo está disponible en la sesión abierta. No compartas un proyecto si solo quieres entregar el resultado final. Para los PDF cifrados, usa **Exportar PDF**. Se mantiene la protección y se desactiva el formato de proyecto sin cifrar. Los documentos con firmas digitales detectadas requieren una copia sin firmar.
 
 ## Atajos
 
@@ -192,6 +192,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt pyinstaller==6.22.3
 npm.cmd ci
 npm.cmd run build
+npm.cmd run test:archivos
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 .\.venv\Scripts\python.exe app.py --server --port 5210
 ```
@@ -209,6 +210,7 @@ node tests/lotes.mjs
 node tests/estructura.mjs
 node tests/taller.mjs
 node tests/asistente.mjs
+node tests/guardar.mjs
 ```
 
 La prueba del asistente usa Ollama con `qwen3.5:2b`, un modelo local de búsqueda y una entrada de Ollama Cloud. Las solicitudes externas se bloquean durante esta prueba. Para una verificación independiente de cuatro copias exportadas y del taller de arquitectura, ejecuta `python tests/verificar.py --taller` con pypdf y Poppler disponibles. Los archivos de prueba y las capturas se generan en `tmp/qa-*`.
