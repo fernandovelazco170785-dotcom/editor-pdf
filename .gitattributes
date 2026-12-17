@@ -2,3 +2,5 @@
 *.png binary
 *.jpg binary
 *.traineddata binary
+*.cmd text eol=crlf
+*.ico binary

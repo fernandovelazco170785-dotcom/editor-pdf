@@ -20,6 +20,15 @@ npm.cmd run build
 
 Abre el [ejemplo Taller de arquitectura](http://127.0.0.1:5193/?ejemplo=estructura) en el navegador. Mantén PowerShell abierto mientras editas. Pulsa **Ctrl+C** en PowerShell para cerrar el servidor.
 
+### Abrir Pliego con doble clic
+
+Después de instalarlo con los pasos de arriba, ya no necesitas PowerShell para abrirlo:
+
+1. En la carpeta `editor-pdf`, haz doble clic en **Crear acceso directo.cmd** una sola vez. Aparece **Pliego** en tu escritorio.
+2. Desde entonces, abre Pliego con doble clic en ese acceso directo, o en **Abrir Pliego.cmd** dentro de la carpeta.
+
+Pliego se abre en el navegador, en la misma dirección de siempre (`http://127.0.0.1:5193`), así que conserva tus firmas y sellos guardados. No queda ninguna ventana negra abierta: Pliego se cierra solo poco después de cerrar su pestaña. Si ya lo tienes abierto desde PowerShell, ciérralo antes con **Ctrl+C**. Cuando bajes una versión nueva con `git pull`, ejecuta otra vez `npm.cmd run build` antes de abrirlo.
+
 ## Edita y guarda tu primer PDF
 
 1. Pulsa **Abrir PDF** o arrastra el archivo a la ventana.
