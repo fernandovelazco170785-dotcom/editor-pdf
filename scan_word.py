@@ -785,6 +785,9 @@ def _roman(text):
 def _candidates(text):
     """Las lecturas posibles de un número de lista: (clase, sufijo, prefijo, valor, dudosa)."""
     found = []
+    # "I" sin punto: el OCR a veces no ve el punto de un número romano de capítulo.
+    if re.fullmatch(r"[IVXl]{1,4}", text) and (value := _roman(text.translate(_LIKE_I))):
+        return [("roman", ".", "", value, True)]
     # "1.2" (el OCR a veces lee "1,2"): número de apartado con el del capítulo delante.
     if m := re.fullmatch(r"(\d{1,2})[.,](\d{1,2})\.?", text):
         found.append(("sub", "", m[1] + ".", int(m[2]), "," in text))
@@ -802,7 +805,7 @@ def _candidates(text):
         # El OCR confunde "c." con "C." y "o." con "O.": vale la otra caja si la lista la sigue.
         found.append(("upper" if kind == "lower" else "lower", suffix, "", ord(low) - 96, True))
     roman = body.translate(_LIKE_I)
-    if set(roman) <= set("IVXL") and (value := _roman(roman)) and (body.isupper() or set(body) <= set("lI1|")):
+    if set(roman) <= set("IVXL") and (value := _roman(roman)) and (body.isupper() or (set(body) <= set("lI1|i") and not set(body) <= set("ivx"))):
         found.append(("roman", suffix, "", value, roman != body))
     if set(body) <= set("ivx") and (value := _roman(body.upper())):
         found.append(("lroman", suffix, "", value, False))
@@ -821,11 +824,15 @@ def _item(p, left):
         return None
     if len(head) > 1:
         # En un renglón corto el número no queda separado por tabulación, pero sí por
-        # un espacio más ancho que el de entre palabras.
-        if head[1].rect.x0 - head[0].rect.x1 < .7 * first.size:
+        # un espacio más ancho que el de entre palabras. Una raya suelta en medio es ruido.
+        rest = next((i for i, w in enumerate(head) if i and any(c.isalnum() for c in w.text)), None)
+        if rest is None and len(first.parts) > 1:
+            first.parts[0] = head[:1]
+        elif rest is None or head[rest].rect.x0 - head[0].rect.x1 < .7 * first.size:
             return None
-        first.parts[0:1] = [head[:1], head[1:]]
-        p.tabs = [head[1].rect.x0 - left] + p.tabs
+        else:
+            first.parts[0:1] = [head[:1], head[rest:]]
+            p.tabs = [head[rest].rect.x0 - left] + p.tabs
     elif len(first.parts) < 2:
         return None
     # Una raya suelta entre el número y el texto es ruido del escaneo.
@@ -837,6 +844,10 @@ def _item(p, left):
         text.pop(0)
         if p.tabs:
             p.tabs[0] = text[0].rect.x0 - left
+    # Un romano sin punto solo cuenta en un título en negrita, como "I   ANTECEDENTES".
+    bare = kinds[0][0] == "roman" and not head[0].text.endswith((".", ")"))
+    if bare and not all(w.bold for w in text[:3]):
+        return None
     word = first.parts[0][0]
     return dict(x=word.rect.x0, text=first.parts[1][0].rect.x0, kinds=kinds, bold=word.bold, word=word)
 
@@ -874,6 +885,7 @@ def _numbering(document, group, size):
         f'<w:sz w:val="{round(size * 2)}"/></w:rPr></w:lvl></w:abstractNum>'
     )
     element = parse_xml(xml)
+    group["level"] = element.find(qn("w:lvl"))
     first_num = numbering.find(qn("w:num"))
     if first_num is not None:
         first_num.addprevious(element)
@@ -881,6 +893,34 @@ def _numbering(document, group, size):
         numbering.append(element)
     numbering.append(parse_xml(f'<w:num {nsdecls("w")} w:numId="{num_id}"><w:abstractNumId w:val="{abstract_id}"/></w:num>'))
     return num_id
+
+
+def _reformat(group, kind):
+    """Cambia el tipo de número de una lista que empezó con una lectura dudosa."""
+    group["key"] = _key(kind)
+    level = group.get("level")
+    if level is None:
+        return
+    name, suffix, prefix = group["key"]
+    level.find(qn("w:numFmt")).set(qn("w:val"), _FORMATS.get(name, "decimal"))
+    level.find(qn("w:lvlText")).set(qn("w:val"), f"{prefix}%1{suffix}")
+
+
+def _anchor(groups, item, x):
+    """Cuánto se corrió esta hoja respecto de las anteriores, según la lista que sigue."""
+    best = None
+    for g in groups:
+        for kind in item["kinds"]:
+            key = _key(kind)
+            if key != g["key"] and key not in g["maybe"]:
+                continue
+            bullet = kind[0] in ("arrow", "dot")
+            if not bullet and kind[3] != g["value"] + 1:
+                continue
+            gap = abs(g["x"] - x)
+            if gap < 40 and (best is None or gap < abs(best - x)):
+                best = g["x"]
+    return None if best is None else best - x
 
 
 def _lists(document, paragraphs, left, size):
@@ -893,12 +933,12 @@ def _lists(document, paragraphs, left, size):
     """
     groups = document.__dict__.setdefault("pliego_lists", [])
     tol = 9.0
-    for p in paragraphs:
-        if p.align in ("center", "right") or p.breaks:
-            continue
-        item = _item(p, left)
-        # Desde el margen de la hoja: así una lista sigue igual aunque el escáner corra la hoja.
-        x = (item["x"] if item else min(l.rect.x0 for l in p.lines)) - left
+    found = [(p, _item(p, left)) for p in paragraphs if p.align not in ("center", "right") and not p.breaks]
+    # El escáner corre cada hoja distinto: el primer número de la hoja que sigue una
+    # lista de antes dice cuánto se corrió.
+    offset = next((o for p, item in found if item and (o := _anchor(groups, item, item["x"] - left)) is not None), 0.0)
+    for p, item in found:
+        x = (item["x"] if item else min(l.rect.x0 for l in p.lines)) - left + offset
         # Lo que empieza más afuera cierra las listas de más adentro.
         groups[:] = [g for g in groups if g["x"] <= x + tol]
         if not item:
@@ -908,9 +948,12 @@ def _lists(document, paragraphs, left, size):
             if abs(g["x"] - x) > tol:
                 continue
             for kind in item["kinds"]:
-                if _key(kind) != g["key"]:
+                # Un primer número dudoso ("1." o "I.") se decide con el segundo ("ll.").
+                if _key(kind) != g["key"] and _key(kind) not in g["maybe"]:
                     continue
                 if kind[0] in ("arrow", "dot") or kind[3] == g["value"] + 1 or kind[4]:
+                    if _key(kind) != g["key"]:
+                        _reformat(g, kind)
                     group, value = g, g["value"] + 1
                     break
             if group:
@@ -921,12 +964,14 @@ def _lists(document, paragraphs, left, size):
             # Una lista nueva del mismo tipo a la misma altura reemplaza a la anterior.
             groups[:] = [g for g in groups if abs(g["x"] - x) > tol or g["key"] != _key(kind)]
             group = dict(key=_key(kind), x=x, value=kind[3], bold=item["bold"], num=None,
-                         indent=item["text"] - left, first=item["x"] - left)
+                         indent=item["text"] - left, first=item["x"] - left,
+                         maybe={_key(k) for k in starts} - {_key(kind)})
             if starts:
                 group["num"] = _numbering(document, group, size)
             groups.append(group)
         else:
             group["value"] = value
+            group["maybe"] = set()
         if group["num"] is None:
             continue
         # El número lo pone Word: se quita del texto, con la tabulación que lo seguía.
@@ -1066,7 +1111,7 @@ def _margins(page, lines):
     return left, right
 
 
-def _same_margins(document, left, right):
+def _same_margins(document, left, right, measured=True):
     """Margen de la hoja y el que lleva en Word, igual para todas las hojas del documento.
 
     El escáner corre cada hoja unos puntos, y una hoja sin títulos en el margen parece
@@ -1075,13 +1120,26 @@ def _same_margins(document, left, right):
     Devuelve el margen medido en esta hoja (izquierdo y derecho) y el que va en Word.
     """
     seen = document.__dict__.setdefault("pliego_margins", [])
-    for reference in seen:
-        if abs(reference["right"] - right) < 15:
-            shift = right - reference["right"]
-            if left < reference["left"] + shift - 3:
-                reference["left"] = left - shift
-            left = reference["left"] + shift
-            return left, right, reference["left"], reference["right"]
+    if not measured:
+        return left, right, left, right
+    # Primero el documento de la hoja anterior: un PDF suele traer varios seguidos, y
+    # dos documentos pueden tener casi el mismo borde derecho.
+    near = sorted(seen, key=lambda r: (r is not seen[-1], abs(r["right"] - right)))
+    for reference in near:
+        if abs(reference["right"] - right) >= 15:
+            continue
+        shift = right - reference["right"]
+        expected = reference["left"] + shift
+        if left < expected - 15:
+            continue  # Otro documento dentro del mismo PDF, con otros márgenes.
+        if left < expected - 3:
+            reference["left"] = left - shift
+        elif left > expected + 10:
+            # Hoja sin nada en el margen: se mide desde donde estaría.
+            left = expected
+        seen.remove(reference)
+        seen.append(reference)
+        return left, right, reference["left"], reference["right"]
     seen.append(dict(left=left, right=right))
     return left, right, left, right
 
@@ -1114,7 +1172,7 @@ def write(document, page, segments, number):
     section = document.sections[0] if number == 0 else document.add_section(WD_SECTION.NEW_PAGE)
     section.page_width, section.page_height = Pt(page.rect.width), Pt(page.rect.height)
     left, right = _margins(page, body or lines)
-    left, right, margin, edge = _same_margins(document, left, right)
+    left, right, margin, edge = _same_margins(document, left, right, bool(body or lines))
     section.left_margin = Pt(round(margin, 1))
     section.right_margin = Pt(round(max(12.0, page.rect.width - edge), 1))
     section.header.is_linked_to_previous = False

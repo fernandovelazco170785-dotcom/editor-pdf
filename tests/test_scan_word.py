@@ -63,21 +63,21 @@ def _scanned(pages=1):
     return fitz.open("pdf", scan.tobytes())
 
 
-def _listed(shift=(0, 6)):
+def _listed(shift=(0, 6), first="I."):
     """Informe con capítulos "I.", apartados "1.1" y letras "a.", en dos hojas.
 
     La segunda hoja sale corrida unos puntos, como cuando el escáner la toma torcida.
     """
     doc = fitz.open()
     pages = [
-        [("I.", "Antecedentes:"), ("1.1", BODY), ("1.2", BODY), ("a.", "Primera conclusión del apartado."),
+        [(first, "Antecedentes:"), ("1.1", BODY), ("1.2", BODY), ("a.", "Primera conclusión del apartado."),
          ("b.", "Segunda conclusión del apartado.")],
         [("II.", "Actividades realizadas:"), ("2.1", BODY), ("2.2", BODY)],
     ]
     for items, dx in zip(pages, shift):
         page, y = doc.new_page(width=595, height=842), 80
         for mark, text in items:
-            level = 0 if mark.endswith(".") and mark[:-1] in ("I", "II") else (2 if mark[0].isalpha() else 1)
+            level = 0 if mark in (first, "II.") else (2 if mark[0].isalpha() else 1)
             x = 60 + dx + 28 * level
             page.insert_text((x, y + 11), mark, fontsize=11, fontname="hebo" if level == 0 else "helv")
             box = fitz.Rect(x + 28, y, 535 + dx, y + 120)
@@ -168,17 +168,21 @@ class ScanWordTest(unittest.TestCase):
         self.assertIn("Hoja 2", texts)
 
 
+def _scan_of(digital):
+    scan = fitz.open()
+    for page in digital:
+        pix = page.get_pixmap(dpi=200)
+        scan.new_page(width=page.rect.width, height=page.rect.height).insert_image(
+            page.rect, stream=pix.tobytes("png"))
+    return fitz.open("pdf", scan.tobytes())
+
+
 class ScanListsTest(unittest.TestCase):
     """La numeración sale como lista de Word: Enter pone el número siguiente."""
 
     @classmethod
     def setUpClass(cls):
-        scan, digital = fitz.open(), _listed()
-        for page in digital:
-            pix = page.get_pixmap(dpi=200)
-            scan.new_page(width=page.rect.width, height=page.rect.height).insert_image(
-                page.rect, stream=pix.tobytes("png"))
-        cls.word, _ = _convert(fitz.open("pdf", scan.tobytes()))
+        cls.word, _ = _convert(_scan_of(_listed()))
 
     def paragraph(self, words):
         for p in self.word.paragraphs:
@@ -216,6 +220,15 @@ class ScanListsTest(unittest.TestCase):
         self.assertLessEqual(max(indents) - min(indents), 3, indents)
         self.assertAlmostEqual(first.paragraph_format.left_indent.pt,
                                second.paragraph_format.left_indent.pt, delta=3)
+
+    def test_chapter_misread_as_digit(self):
+        # El OCR lee "1." donde dice "I."; con "II." en la hoja siguiente queda claro.
+        word, _ = _convert(_scan_of(_listed(shift=(4, -5), first="1.")))
+        marks = [_number(p) for p in word.paragraphs if p.text.strip() in ("Antecedentes:", "Actividades realizadas:")]
+        self.assertEqual(len(marks), 2)
+        self.assertTrue(all(marks), marks)
+        self.assertEqual(marks[0], marks[1])
+        self.assertEqual(marks[0][1:], ("upperRoman", "%1."))
 
 
 if __name__ == "__main__":
