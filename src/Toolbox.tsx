@@ -24,6 +24,7 @@ import {
   Highlighter,
   BadgeCheck,
   KeyRound,
+  ShieldQuestion,
 } from 'lucide-react'
 import { api, prepareDoc, save, spec, type Doc, type Sheet } from './model'
 import { canSaveToDisk, kindFor, pickToSave, writeFile } from './files'
@@ -77,6 +78,13 @@ const tools = [
   ],
   ['compress', 'Comprimir PDF', 'Optimiza el tamaño de las imágenes.', FileDown, 'Comprimido'],
   ['compare', 'Comparar versiones', 'Revisa las diferencias de texto por página.', FileDiff, 'Comparación'],
+  [
+    'verify',
+    'Verificar firmas',
+    'Revisa las firmas digitales de un PDF que recibiste: quién firmó, cuándo y si el documento cambió después.',
+    ShieldQuestion,
+    'Verificación',
+  ],
   ['txt', 'Extraer texto', 'Revisa y copia el texto en orden de lectura.', FileText, 'Texto'],
 ] as const
 export type Action = (typeof tools)[number][0]
@@ -94,7 +102,42 @@ const groups: Record<Action, string> = {
   sign: 'fileAction',
   compress: 'fileAction',
   compare: 'readAction',
+  verify: 'readAction',
   txt: 'readAction',
+}
+type SignatureCheck = {
+  field: string
+  signer: string
+  issuer: string
+  signed: string | null
+  reason: string
+  location: string
+  intact: boolean
+  valid: boolean
+  trusted: boolean
+  covers: 'all' | 'revision' | 'changed' | 'partial' | 'unreadable' | 'unknown'
+  changes: '' | 'validation' | 'forms' | 'annotations' | 'other'
+  expires: string | null
+  expired: boolean
+  timestamp: boolean
+}
+const when = (iso: string | null) =>
+  iso
+    ? new Date(iso).toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' })
+    : 'sin fecha'
+function verdict(s: SignatureCheck): [string, 'good' | 'warn' | 'bad'] {
+  if (s.covers === 'unreadable' || s.covers === 'unknown') return ['No se pudo revisar esta firma', 'bad']
+  if (!s.intact || !s.valid || s.covers === 'changed' || s.covers === 'partial')
+    return ['No válida: el documento cambió después de firmarse', 'bad']
+  if (!s.trusted) return ['Documento intacto, pero Windows no reconoce a la entidad que emitió el certificado', 'warn']
+  return ['Firma válida', 'good']
+}
+const later = {
+  validation: 'datos para validar la firma a largo plazo',
+  forms: 'datos de formulario u otras firmas',
+  annotations: 'comentarios o anotaciones',
+  other: '',
+  '': '',
 }
 type Diff = {
   total: number
@@ -167,11 +210,12 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
     [patterns, setPatterns] = useState<string[]>([])
   const [password, setPassword] = useState(''),
     [repeat, setRepeat] = useState('')
+  const [checks, setChecks] = useState<SignatureCheck[]>()
   const [diff, setDiff] = useState<Diff>(),
     [done, setDone] = useState('')
   const item = tools.find((t) => t[0] === action)!
   const Icon = item[3]
-  const canApply = action !== 'txt' && action !== 'compare' && action !== 'sign'
+  const canApply = action !== 'txt' && action !== 'compare' && action !== 'sign' && action !== 'verify'
   const text =
     action === 'txt'
       ? pages
@@ -248,6 +292,14 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
       }
       if (action === 'sign') {
         await signDocument()
+        return
+      }
+      if (action === 'verify') {
+        if (!file) throw Error('Elige el PDF firmado.')
+        setChecks(undefined)
+        const form = new FormData()
+        form.set('file', file)
+        setChecks((await (await api('verify', form)).json()).signatures)
         return
       }
       if (action === 'protect' && (!password || password !== repeat))
@@ -440,17 +492,59 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
               <strong>{doc.name}</strong>
               <span>{pages.length} pág.</span>
             </div>
-            {(action === 'merge' || action === 'compare') && (
+            {(action === 'merge' || action === 'compare' || action === 'verify') && (
               <label className="pickPdf">
                 <FolderOpen />
-                {file?.name || 'Elegir segundo PDF'}
+                {file?.name || (action === 'verify' ? 'Elegir PDF firmado' : 'Elegir segundo PDF')}
                 <input
-                  aria-label="Segundo PDF"
+                  aria-label={action === 'verify' ? 'PDF firmado' : 'Segundo PDF'}
                   type="file"
                   accept=".pdf"
-                  onChange={(e) => setFile(e.target.files?.[0])}
+                  onChange={(e) => {
+                    setFile(e.target.files?.[0])
+                    setChecks(undefined)
+                  }}
                 />
               </label>
+            )}
+            {action === 'verify' && checks && (
+              <div className="signatureChecks">
+                {checks.map((s, n) => {
+                  const [title, tone] = verdict(s)
+                  return (
+                    <div className={'signatureCheck ' + tone} key={s.field + n}>
+                      <strong>
+                        {checks.length > 1 ? 'Firma ' + (n + 1) + ': ' : ''}
+                        {title}
+                      </strong>
+                      {s.signer && (
+                        <span>
+                          {s.signer}
+                          {s.issuer && ' · emitido por ' + s.issuer}
+                        </span>
+                      )}
+                      <span>
+                        Firmado el {when(s.signed)}
+                        {s.timestamp ? ' (con sello de tiempo)' : ' (fecha que declara quien firma)'}
+                      </span>
+                      {(s.reason || s.location) && <span>{[s.reason, s.location].filter(Boolean).join(' · ')}</span>}
+                      {s.covers === 'revision' && later[s.changes] && (
+                        <span>Después se añadieron {later[s.changes]}, cambios que la firma permite.</span>
+                      )}
+                      {s.expired && (
+                        <span>
+                          El certificado venció el {when(s.expires)}. Si se firmó antes, la firma sigue siendo de esa
+                          fecha.
+                        </span>
+                      )}
+                    </div>
+                  )
+                })}
+                <small>
+                  Pliego no consulta internet: no revisa si el certificado fue revocado. Para un trámite oficial,
+                  confirma también en Adobe Acrobat Reader.
+                </small>
+              </div>
             )}
             {action === 'merge' && (
               <label>
@@ -807,7 +901,13 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
               ) : (
                 <button className="primary" disabled={busy} onClick={() => run()}>
                   {busy ? <LoaderCircle className="spin" /> : <Check />}
-                  {action === 'compare' ? 'Comparar ahora' : action === 'sign' ? 'Firmar y guardar' : 'Aplicar al PDF'}
+                  {action === 'compare'
+                    ? 'Comparar ahora'
+                    : action === 'sign'
+                      ? 'Firmar y guardar'
+                      : action === 'verify'
+                        ? 'Revisar firmas'
+                        : 'Aplicar al PDF'}
                 </button>
               )}
             </div>

@@ -91,6 +91,55 @@ class TestSigning(unittest.TestCase):
 
 
 @unittest.skipUnless(signing, "Instala pyHanko con pip install -r requirements.txt")
+class TestVerify(unittest.TestCase):
+    def setUp(self):
+        self.pfx, self.cert = certificate()
+        self.root = asn1_x509.Certificate.load(self.cert.public_bytes(serialization.Encoding.DER))
+        self.signed = signing.sign_pdf(document(), self.pfx, "clave-2026", reason="Visto bueno", location="Lima")
+
+    def test_intact_signature_trusted_only_with_its_root(self):
+        [trusted] = signing.verify_pdf(self.signed, [self.root])
+        self.assertTrue(trusted["valid"] and trusted["intact"] and trusted["trusted"])
+        self.assertEqual(trusted["covers"], "all")
+        self.assertEqual(trusted["signer"], "Fernando Velazco Ñañez")
+        self.assertEqual((trusted["reason"], trusted["location"]), ("Visto bueno", "Lima"))
+        self.assertFalse(trusted["expired"])
+        [unknown] = signing.verify_pdf(self.signed, [])
+        self.assertTrue(unknown["valid"])
+        self.assertFalse(unknown["trusted"])
+
+    def test_detects_changes_after_signing(self):
+        corrupt = bytearray(self.signed)
+        corrupt[corrupt.find(b"Contrato")] = ord("X")
+        [broken] = signing.verify_pdf(bytes(corrupt), [self.root])
+        self.assertFalse(broken["intact"])
+        self.assertFalse(broken["valid"])
+        from pyhanko.pdf_utils import generic
+        from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
+        writer = IncrementalPdfFileWriter(io.BytesIO(self.signed))
+        page = writer.root["/Pages"]["/Kids"][0].get_object()
+        page["/Rotate"] = generic.NumberObject(90)
+        writer.update_container(page)
+        out = io.BytesIO()
+        writer.write(out)
+        [changed] = signing.verify_pdf(out.getvalue(), [self.root])
+        self.assertTrue(changed["intact"])
+        self.assertEqual(changed["covers"], "changed")
+        self.assertEqual(changed["changes"], "other")
+        # Una segunda firma es un cambio permitido para la primera.
+        twice = signing.sign_pdf(self.signed, self.pfx, "clave-2026")
+        first, second = signing.verify_pdf(twice, [self.root])
+        self.assertEqual(first["covers"], "revision")
+        self.assertEqual(second["covers"], "all")
+
+    def test_refuses_unsigned_and_damaged_files(self):
+        with self.assertRaisesRegex(ValueError, "no tiene firmas"):
+            signing.verify_pdf(document(), [])
+        with self.assertRaisesRegex(ValueError, "No se pudo leer"):
+            signing.verify_pdf(b"no es un pdf", [])
+
+
+@unittest.skipUnless(signing, "Instala pyHanko con pip install -r requirements.txt")
 class TestSigningAPI(unittest.TestCase):
     def setUp(self):
         self.client = app.test_client()
@@ -130,6 +179,17 @@ class TestSigningAPI(unittest.TestCase):
             self.assertFalse(list(signed[0].widgets()))
         # El editor no acepta el PDF firmado como documento de trabajo.
         self.call("open", 422, data=dict(file=(io.BytesIO(res.data), "firmado.pdf")))
+
+    def test_verify_endpoint(self):
+        pfx, _ = certificate()
+        signed = signing.sign_pdf(document(), pfx, "clave-2026")
+        res = self.call("verify", 200, data=dict(file=(io.BytesIO(signed), "firmado.pdf"))).get_json()
+        [sig] = res["signatures"]
+        self.assertTrue(sig["valid"])
+        self.assertEqual(sig["signer"], "Fernando Velazco Ñañez")
+        self.assertIn("no tiene firmas",
+                      self.call("verify", 422, data=dict(file=(io.BytesIO(document()), "a.pdf"))).get_json()["error"])
+        self.call("verify", 422, data={})
 
     def test_refusals(self):
         pfx, _ = certificate()

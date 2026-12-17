@@ -591,6 +591,42 @@
 .swatch.blue::before {
   background: #8cccff;
 }
+.signatureChecks {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0 12px;
+}
+.signatureCheck {
+  display: grid;
+  gap: 3px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  border-left: 4px solid;
+  font-size: 12px;
+  color: #33405a;
+  background: #f6f8fc;
+}
+.signatureCheck strong {
+  font-size: 13px;
+}
+.signatureCheck.good {
+  border-color: #1f9d6b;
+}
+.signatureCheck.good strong {
+  color: #12734d;
+}
+.signatureCheck.warn {
+  border-color: #d08a1c;
+}
+.signatureCheck.warn strong {
+  color: #95600d;
+}
+.signatureCheck.bad {
+  border-color: #d2463c;
+}
+.signatureCheck.bad strong {
+  color: #b0302a;
+}
 .toolBody .toolNote {
   display: flex;
   align-items: center;

@@ -155,7 +155,7 @@ def register_pdf(data, name, password):
             abort(422, "El documento no contiene páginas.")
         protected = doc.xref_get_key(-1, "Encrypt")[0] != "null"
         if pdf_tools._signed(doc, data):
-            abort(422, "El PDF tiene una firma digital. Usa una copia sin firmar para editar.")
+            abort(422, "El PDF tiene una firma digital y editarlo la anularía. Usa una copia sin firmar, o revisa la firma en Herramientas → Verificar firmas.")
         for page in doc:
             if page.rect.is_empty or page.rect.is_infinite:
                 abort(422, "Se encontró una página con dimensiones inválidas.")
@@ -524,6 +524,19 @@ def sign():
         # Sin detalles: el error no debe arrastrar datos del certificado.
         raise ValueError("No se pudo firmar este PDF con ese certificado.") from None
     return Response(result, mimetype="application/pdf")
+
+
+@app.post("/api/verify")
+def verify():
+    """Revisa las firmas digitales de un PDF sin abrirlo en el editor."""
+    upload = request.files.get("file")
+    if upload is None:
+        abort(422, "Elige el PDF firmado.")
+    try:
+        import signing
+    except ImportError:
+        abort(503, "Falta el componente de firma digital. Instala las dependencias con pip install -r requirements.txt.")
+    return jsonify(signatures=signing.verify_pdf(upload.read()))
 
 
 @app.post("/api/ai/catalog")
