@@ -464,6 +464,8 @@ def tools():
                                    extra.read() if extra else None, session.password)
         if isinstance(result, dict):
             return jsonify(result)
+        if request.form["action"] == "split":
+            return Response(result, mimetype="application/zip")
         if request.form.get("apply") == "1":
             action = request.form["action"]
             if action == "compress" and len(result) >= len(data):

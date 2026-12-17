@@ -49,6 +49,31 @@ class TestPDFTools(unittest.TestCase):
         self.assertEqual(process(combined, "extract", {"range": " "}), combined)
         self.assertEqual(contents(a), ["Uno", "Dos", "Tres"])
 
+    def test_split_every_and_by_ranges(self):
+        import zipfile
+        data = pdf("Uno", "Dos", "Tres", "Cuatro", "Cinco")
+        def parts(options, password=""):
+            with zipfile.ZipFile(io.BytesIO(process(data if not password else protected, "split", options,
+                                                       password=password))) as z:
+                return {name: z.read(name) for name in z.namelist()}
+        every = parts({"mode": "every", "every": 2})
+        self.assertEqual(list(every), ["Parte 01 - paginas 1-2.pdf", "Parte 02 - paginas 3-4.pdf",
+                                       "Parte 03 - pagina 5.pdf"])
+        self.assertEqual([contents(p) for p in every.values()], [["Uno", "Dos"], ["Tres", "Cuatro"], ["Cinco"]])
+        ranges = parts({"mode": "ranges", "ranges": "1-2; 5, 3"})
+        self.assertEqual(list(ranges), ["Parte 01 - paginas 1-2.pdf", "Parte 02 - 2 paginas.pdf"])
+        self.assertEqual(contents(ranges["Parte 02 - 2 paginas.pdf"]), ["Cinco", "Tres"])
+        protected = process(data, "protect", {"password": "clave"})
+        for piece in parts({"mode": "every", "every": 3}, "clave").values():
+            with fitz.open("pdf", piece) as doc:
+                self.assertTrue(doc.needs_pass)
+                self.assertTrue(doc.authenticate("clave"))
+        for bad in ({"mode": "every", "every": 5}, {"mode": "every", "every": 0}, {"mode": "every"},
+                    {"mode": "ranges", "ranges": ""}, {"mode": "ranges", "ranges": "1-5"},
+                    {"mode": "ranges", "ranges": "1-2; 7"}, {"mode": "otro"}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                process(data, "split", bad)
+
     def test_merge_at_requested_position(self):
         a, b = pdf("Uno", "Dos", "Tres"), pdf("Nuevo A", "Nuevo B")
         self.assertEqual(contents(process(a, "merge", {"after": 0}, b)),

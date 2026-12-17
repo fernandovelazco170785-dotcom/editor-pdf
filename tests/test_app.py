@@ -111,6 +111,19 @@ class TestEditorAPI(unittest.TestCase):
             self.assertEqual(marks[0].info["content"], "Ver anexo")
             self.assertIn("Nota añadida", d[0].get_text())
 
+    def test_split_downloads_zip_without_new_revision(self):
+        import zipfile
+        original = self.load(_source(3))
+        data = dict(key=original["key"], action="split", current="0", apply="1",
+                    options=json.dumps(dict(mode="every", every=1)),
+                    pages=(io.BytesIO(json.dumps([_page(), _page(1), _page(2)]).encode()), "pages"))
+        res = self.request_api("tools", data=data)
+        self.assertEqual(res.mimetype, "application/zip")
+        with zipfile.ZipFile(io.BytesIO(res.data)) as z:
+            self.assertEqual(len(z.namelist()), 3)
+            with fitz.open("pdf", z.read(z.namelist()[1])) as part:
+                self.assertIn("Informe anterior 2", part[0].get_text())
+
     def test_new_scan_on_copy_of_empty_page(self):
         original = self.load()
         with fitz.open() as doc:

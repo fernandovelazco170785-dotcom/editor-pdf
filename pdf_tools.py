@@ -2,9 +2,11 @@
 
 from contextlib import contextmanager
 from difflib import SequenceMatcher
+import io
 from math import cos, radians, sin
 import re
 from unicodedata import normalize
+import zipfile
 
 import pymupdf as fitz
 
@@ -316,6 +318,51 @@ def _redact(doc, indices, options):
         doc.del_xml_metadata()
 
 
+def _groups(options, count):
+    """Partes para dividir: cada N páginas o intervalos separados por punto y coma."""
+    mode = options.get("mode", "every")
+    if mode == "every":
+        size = options.get("every")
+        if type(size) is not int or not 1 <= size < count:
+            raise ValueError(f"Indica cada cuántas páginas cortar, del 1 al {count - 1}.")
+        groups = [list(range(i, min(i + size, count))) for i in range(0, count, size)]
+    elif mode == "ranges":
+        text = options.get("ranges")
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("Escribe las partes separadas por punto y coma, por ejemplo 1-3; 4-6.")
+        groups = [_selection(part, count) for part in text.split(";") if part.strip()]
+        if len(groups) < 2 and groups[0] == list(range(count)):
+            raise ValueError("Esa parte es el PDF entero. Indica al menos dos partes.")
+    else:
+        raise ValueError("Opciones de división incorrectas.")
+    if len(groups) > 500:
+        raise ValueError("Se pueden crear hasta 500 partes.")
+    return groups
+
+
+def _split(data, password, encrypted, options, count):
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zipped:
+        for n, group in enumerate(_groups(options, count), 1):
+            with _open(data, password) as (part, _):
+                if part.is_form_pdf:
+                    # Igual que al extraer: copiar las páginas conserva los campos.
+                    if encrypted:
+                        raise ValueError("No se puede dividir este formulario sin perder su cifrado.")
+                    with fitz.open() as selected:
+                        for i in group:
+                            selected.insert_pdf(part, from_page=i, to_page=i)
+                        piece = _save(selected, "", False)
+                else:
+                    part.select(group)
+                    piece = _save(part, password, encrypted)
+            contiguous = group == list(range(group[0], group[-1] + 1))
+            label = (f"pagina {group[0] + 1}" if len(group) == 1 else
+                     f"paginas {group[0] + 1}-{group[-1] + 1}" if contiguous else f"{len(group)} paginas")
+            zipped.writestr(f"Parte {n:02d} - {label}.pdf", piece)
+    return archive.getvalue()
+
+
 def process(data: bytes, action: str, options: dict, extra: bytes | None = None,
             password: str = "") -> bytes | dict:
     """Genera un PDF o, para compare, las diferencias textuales por página."""
@@ -332,6 +379,8 @@ def process(data: bytes, action: str, options: dict, extra: bytes | None = None,
                 if type(after) is not int or not 0 <= after <= len(doc):
                     raise ValueError(f"Indica una posición del 0 al {len(doc)} para insertar el PDF.")
                 doc.insert_pdf(other, start_at=after if after < len(doc) else -1)
+        elif action == "split":
+            return _split(data, password, encrypted, options, len(doc))
         elif action == "protect":
             return _save(doc, password, encrypted, new_password=options.get("password") or "")
         elif action == "compress":

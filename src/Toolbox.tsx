@@ -25,6 +25,7 @@ import {
   BadgeCheck,
   KeyRound,
   ShieldQuestion,
+  Split,
 } from 'lucide-react'
 import { api, prepareDoc, save, spec, type Doc, type Sheet } from './model'
 import { canSaveToDisk, kindFor, pickToSave, writeFile } from './files'
@@ -37,6 +38,13 @@ const tools = [
     'Conserva solo las páginas elegidas, en el orden indicado. Puedes deshacer la selección.',
     Scissors,
     'Selección',
+  ],
+  [
+    'split',
+    'Dividir PDF',
+    'Corta el documento en varios PDF y los descarga juntos en un ZIP. El documento abierto no cambia.',
+    Split,
+    'Partes',
   ],
   ['rotate', 'Girar páginas', 'Cambia la orientación del papel.', RotateCw, 'Girado'],
   ['number', 'Numerar páginas', 'Coloca un número consecutivo al pie.', Hash, 'Numerado'],
@@ -92,6 +100,7 @@ export type Action = (typeof tools)[number][0]
 const groups: Record<Action, string> = {
   merge: 'pageAction',
   extract: 'pageAction',
+  split: 'pageAction',
   rotate: 'pageAction',
   number: 'stampAction',
   headerfooter: 'stampAction',
@@ -211,11 +220,14 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
   const [password, setPassword] = useState(''),
     [repeat, setRepeat] = useState('')
   const [checks, setChecks] = useState<SignatureCheck[]>()
+  const [splitMode, setSplitMode] = useState('every'),
+    [every, setEvery] = useState('1'),
+    [parts, setParts] = useState('')
   const [diff, setDiff] = useState<Diff>(),
     [done, setDone] = useState('')
   const item = tools.find((t) => t[0] === action)!
   const Icon = item[3]
-  const canApply = action !== 'txt' && action !== 'compare' && action !== 'sign' && action !== 'verify'
+  const canApply = !['txt', 'compare', 'sign', 'verify', 'split'].includes(action)
   const text =
     action === 'txt'
       ? pages
@@ -323,6 +335,10 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
         }
       if (action === 'redact' && !termList.length && !patterns.length)
         throw Error('Escribe el texto a tachar o elige DNI o correos.')
+      if (action === 'split' && splitMode === 'every' && !(Number.isInteger(+every) && +every >= 1 && +every < pages.length))
+        throw Error('Indica cada cuántas páginas cortar, del 1 al ' + (pages.length - 1) + '.')
+      if (action === 'split' && splitMode === 'ranges' && !parts.trim())
+        throw Error('Escribe las partes separadas por punto y coma, por ejemplo 1-3; 4-6.')
       if (action === 'number' && (!start || !Number.isInteger(+start)))
         throw Error('El número de inicio debe ser entero.')
       const data = new FormData()
@@ -344,6 +360,9 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
           align,
           terms: action === 'redact' || action === 'highlight' ? termList : undefined,
           color: action === 'highlight' ? color : undefined,
+          mode: action === 'split' ? splitMode : undefined,
+          every: action === 'split' ? +every : undefined,
+          ranges: action === 'split' ? parts : undefined,
           note: action === 'highlight' ? note : undefined,
           author: action === 'highlight' ? author.trim() : undefined,
           patterns: action === 'redact' ? patterns : undefined,
@@ -378,6 +397,11 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
         return
       }
       const blob = await res.blob()
+      if (action === 'split') {
+        save(blob, name + '.zip')
+        setDone('ZIP con las partes preparado para descargar.')
+        return
+      }
       save(blob, name + '.pdf')
       const previous = Number(res.headers.get('X-Original-Size'))
       setDone(
@@ -757,6 +781,45 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
                 <small>Usa intervalos como 1-3, 5. Deja el campo vacío para incluir todas.</small>
               </label>
             )}
+            {action === 'split' && (
+              <>
+                <div className="segments" role="group" aria-label="Cómo dividir">
+                  <button aria-pressed={splitMode === 'every'} onClick={() => setSplitMode('every')}>
+                    Cada N páginas
+                  </button>
+                  <button aria-pressed={splitMode === 'ranges'} onClick={() => setSplitMode('ranges')}>
+                    Por partes
+                  </button>
+                </div>
+                {splitMode === 'every' ? (
+                  <label>
+                    Páginas por archivo
+                    <input
+                      className="field"
+                      type="number"
+                      min={1}
+                      max={Math.max(1, pages.length - 1)}
+                      value={every}
+                      onChange={(e) => setEvery(e.target.value)}
+                    />
+                    <small>
+                      Con 1 cada página sale en su propio PDF. Este documento tiene {pages.length} páginas.
+                    </small>
+                  </label>
+                ) : (
+                  <label>
+                    Partes
+                    <input
+                      className="field"
+                      value={parts}
+                      placeholder="1-3; 4-6; 7-10"
+                      onChange={(e) => setParts(e.target.value)}
+                    />
+                    <small>Separa cada archivo con punto y coma. Dentro de una parte puedes usar comas: 1-2, 5; 3-4.</small>
+                  </label>
+                )}
+              </>
+            )}
             {action === 'rotate' && (
               <div className="segments">
                 {[90, 180, 270].map((d) => (
@@ -899,7 +962,7 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
                   Copiar texto
                 </button>
               ) : (
-                <button className="primary" disabled={busy} onClick={() => run()}>
+                <button className="primary" disabled={busy} onClick={() => run(action !== 'split')}>
                   {busy ? <LoaderCircle className="spin" /> : <Check />}
                   {action === 'compare'
                     ? 'Comparar ahora'
@@ -907,7 +970,9 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
                       ? 'Firmar y guardar'
                       : action === 'verify'
                         ? 'Revisar firmas'
-                        : 'Aplicar al PDF'}
+                        : action === 'split'
+                          ? 'Dividir y descargar'
+                          : 'Aplicar al PDF'}
                 </button>
               )}
             </div>

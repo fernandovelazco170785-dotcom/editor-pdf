@@ -114,6 +114,7 @@ Las operaciones se aplican a la edición actual. Para trabajar con un intervalo 
 |---|---|
 | Unir PDF | Añade otro PDF al final o después de la página que indiques (0 lo pone al principio). |
 | Extraer páginas | Genera un PDF con las páginas elegidas, en el orden indicado. |
+| Dividir PDF | Corta el documento en varios PDF, cada cierta cantidad de páginas o por partes separadas con punto y coma (`1-3; 4-6`), y los descarga juntos en un ZIP. El documento abierto no cambia. Los PDF protegidos conservan su contraseña en cada parte. |
 | Girar páginas | Cambia la orientación de las hojas en pasos de 90°. |
 | Numerar páginas | Añade números al pie con posición y número inicial configurables. |
 | Encabezado y pie | Escribe una línea arriba, abajo o en ambos lados de las páginas elegidas. Acepta {pagina}, {total} y {fecha}. |
