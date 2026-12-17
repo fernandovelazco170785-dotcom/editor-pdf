@@ -39,6 +39,33 @@ class FixTest(unittest.TestCase):
         self.assertEqual(self.fix("extension"), "extensión")
         self.assertEqual(self.fix("Unica"), "Única")
 
+    def test_capital_accent_in_the_middle(self):
+        self.assertEqual(ocr_es.fix("Unica.", self.counts, "Son", "", "estructura"), "única.")
+        self.assertEqual(ocr_es.fix("Unica", self.counts, "", "", "Comando"), "Única")
+        self.assertEqual(ocr_es.fix("Unica", self.counts, "", "", "zona."), "Única")
+
+    def test_accent_the_document_uses(self):
+        counts = ocr_es.vocabulary(["Ejercicio de Práctica Profesional. La Práctica Profesional del alumno. "
+                                    "Su Práctica Profesional. Esta semana practica natación."])
+        self.assertEqual(ocr_es.fix("Practica", counts, "Profesional"), "Práctica")
+        self.assertEqual(ocr_es.fix("practica", counts, "natación"), "practica")
+        self.assertEqual(ocr_es.fix("Practica", counts, ""), "Practica")
+
+    def test_last_word_looks_at_next_line(self):
+        counts = ocr_es.vocabulary(["Práctica Profesional, Práctica Profesional y Práctica Profesional."])
+
+        class Word:
+            def __init__(self, text):
+                self.text = text
+
+        words = [Word("de"), Word("Practica")]
+        ocr_es.fix_words(words, counts, "Profesional")
+        self.assertEqual(words[1].text, "Práctica")
+
+    def test_loose_tilde_is_a_dash(self):
+        self.assertEqual(ocr_es.fix("~", self.counts, "EPG", "", "Armadas"), "—")
+        self.assertEqual(ocr_es.fix("~", self.counts), "~")
+
     def test_number_sign(self):
         self.assertEqual(self.fix("N”", "010-2026"), "N°")
         self.assertEqual(self.fix("N?2", "028"), "N°")

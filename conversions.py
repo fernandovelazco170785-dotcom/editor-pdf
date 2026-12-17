@@ -332,3 +332,61 @@ def convert(doc, req):
     if kind == "xlsx":
         book.save(out)
     return out.getvalue(), MIME[kind]
+
+
+MAX_BATCH = 20
+
+
+def _batch_name(name, ext, taken):
+    stem = name.replace("\\", "/").rsplit("/", 1)[-1]
+    stem = stem[:-4] if stem.lower().endswith(".pdf") else stem
+    stem = "".join(c for c in stem if c.isprintable() and c not in '<>:"/\\|?*').strip(" .") or "documento"
+    stem = stem[:120]
+    candidate, n = f"{stem}.{ext}", 2
+    while candidate.lower() in taken:
+        candidate, n = f"{stem} ({n}).{ext}", n + 1
+    taken.add(candidate.lower())
+    return candidate
+
+
+def convert_batch(files, req):
+    """Convierte varios PDF al mismo formato y los devuelve en un ZIP.
+
+    Devuelve (zip, convertidos, fallidos), donde fallidos es una lista de (nombre, motivo).
+    Un PDF que no se puede convertir no detiene a los demás; su motivo va en
+    «No convertidos.txt». Cada PDF se convierte entero, con OCR en las hojas escaneadas.
+    """
+    kind = req.get("format")
+    if kind not in ("docx", "xlsx", "txt"):
+        raise ValueError("Elige Word, Excel o texto para convertir varios PDF.")
+    if not files:
+        raise ValueError("Elige uno o más PDF para convertir.")
+    if len(files) > MAX_BATCH:
+        raise ValueError(f"Puedes convertir hasta {MAX_BATCH} PDF a la vez.")
+    out, taken, done, failed = io.BytesIO(), set(), 0, []
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, data in files:
+            try:
+                if b"%PDF-" not in data[:1024]:
+                    raise ValueError("No es un archivo PDF.")
+                with fitz.open("pdf", data) as doc:
+                    if doc.needs_pass:
+                        raise ValueError("Tiene contraseña. Ábrelo en Pliego para convertirlo.")
+                    if not doc.permissions & fitz.PDF_PERM_COPY:
+                        raise ValueError("El PDF no permite copiar su contenido.")
+                    if len(doc) < 1:
+                        raise ValueError("No tiene páginas.")
+                    content, _ = convert(doc, {"format": kind, "wordView": req.get("wordView", "editable"),
+                                               "content": [[] for _ in doc]})
+            except ValueError as exc:
+                failed.append((name, str(exc)[:200]))
+                continue
+            except Exception:  # noqa: BLE001 - un PDF dañado no detiene a los demás
+                failed.append((name, "No se pudo abrir o convertir este PDF."))
+                continue
+            archive.writestr(_batch_name(name, kind, taken), content)
+            done += 1
+        if failed:
+            lines = ["Estos PDF no se convirtieron:", ""] + [f"- {n}: {why}" for n, why in failed]
+            archive.writestr("No convertidos.txt", "\ufeff" + "\r\n".join(lines) + "\r\n")
+    return out.getvalue(), done, failed

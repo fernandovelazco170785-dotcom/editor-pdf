@@ -138,6 +138,9 @@ function App() {
   const [wordView, setWordView] = useState('editable')
   const [exportScope, setExportScope] = useState('all')
   const [exportRange, setExportRange] = useState('')
+  // Convertir varios PDF de la carpeta del usuario, sin abrirlos uno por uno.
+  const [convertMany, setConvertMany] = useState(false)
+  const [convertFiles, setConvertFiles] = useState<File[]>([])
   const [dpi, setDpi] = useState(150)
   const toImage = format === 'png' || format === 'jpg'
   const [doc, setDoc] = useState<Doc>()
@@ -665,10 +668,43 @@ function App() {
     setFormat(kind)
     setExportScope('all')
     setExportRange('')
+    setConvertMany(false)
     setModal('convert')
+  }
+  async function convertBatch() {
+    if (!convertFiles.length) {
+      setError('Elige los PDF que quieres convertir.')
+      return
+    }
+    if (convertFiles.length > 20) {
+      setError('Puedes convertir hasta 20 PDF a la vez.')
+      return
+    }
+    setBusy('Convirtiendo ' + convertFiles.length + ' PDF a ' + exportFormats[format] + '…')
+    setModal(undefined)
+    try {
+      const data = new FormData()
+      for (const f of convertFiles) data.append('file', f)
+      data.set('options', JSON.stringify({ format, wordView }))
+      const res = await api('convert-batch', data)
+      const done = Number(res.headers.get('X-Converted')),
+        failed = Number(res.headers.get('X-Failed'))
+      save(await res.blob(), 'PDF convertidos.zip')
+      notify(
+        (done === 1 ? '1 PDF convertido' : done + ' PDF convertidos') +
+          ' en «PDF convertidos.zip»' +
+          (failed ? '. ' + failed + ' no se pudo convertir; el motivo está en «No convertidos.txt».' : ''),
+      )
+    } catch (err) {
+      setError(message(err))
+      setModal('convert')
+    } finally {
+      setBusy('')
+    }
   }
   async function convert() {
     if (!doc || busy) return
+    if (convertMany && !toImage) return convertBatch()
     if (exportScope === 'custom' && !exportRange.trim()) {
       setError('Escribe las páginas que quieres exportar.')
       return
@@ -2064,23 +2100,62 @@ function App() {
                     ))}
                   </select>
                 </label>
-                <label>
-                  Páginas
-                  <select
-                    className="field"
-                    aria-label="Páginas para exportar"
-                    value={exportScope}
-                    onChange={(e) => {
-                      setError('')
-                      setExportScope(e.target.value)
-                    }}
-                  >
-                    <option value="all">Todo el documento ({pages.length})</option>
-                    <option value="current">Página actual ({i + 1})</option>
-                    <option value="custom">Páginas específicas</option>
-                  </select>
-                </label>
-                {exportScope === 'custom' && (
+                {!toImage && (
+                  <label>
+                    Documentos
+                    <select
+                      className="field"
+                      aria-label="Documentos para convertir"
+                      value={convertMany ? 'many' : 'this'}
+                      onChange={(e) => {
+                        setError('')
+                        setConvertMany(e.target.value === 'many')
+                      }}
+                    >
+                      <option value="this">Este documento</option>
+                      <option value="many">Varios PDF de mi equipo</option>
+                    </select>
+                  </label>
+                )}
+                {convertMany && !toImage && (
+                  <label className="pickPdf">
+                    <FileText />
+                    {convertFiles.length
+                      ? convertFiles.length === 1
+                        ? convertFiles[0].name
+                        : convertFiles.length + ' PDF elegidos'
+                      : 'Elegir los PDF a convertir'}
+                    <input
+                      aria-label="PDF a convertir"
+                      type="file"
+                      accept="application/pdf,.pdf"
+                      multiple
+                      onChange={(e) => {
+                        setError('')
+                        setConvertFiles([...(e.target.files || [])])
+                      }}
+                    />
+                  </label>
+                )}
+                {!(convertMany && !toImage) && (
+                  <label>
+                    Páginas
+                    <select
+                      className="field"
+                      aria-label="Páginas para exportar"
+                      value={exportScope}
+                      onChange={(e) => {
+                        setError('')
+                        setExportScope(e.target.value)
+                      }}
+                    >
+                      <option value="all">Todo el documento ({pages.length})</option>
+                      <option value="current">Página actual ({i + 1})</option>
+                      <option value="custom">Páginas específicas</option>
+                    </select>
+                  </label>
+                )}
+                {!(convertMany && !toImage) && exportScope === 'custom' && (
                   <label>
                     Números o intervalos
                     <input
@@ -2126,6 +2201,12 @@ function App() {
                     </select>
                   </label>
                 )}
+                {convertMany && !toImage && (
+                  <p>
+                    Cada PDF se convierte entero, tal como está guardado, y todos van en un ZIP. Con escaneos puede
+                    tardar unos minutos por documento.
+                  </p>
+                )}
                 <p>
                   {toImage
                     ? 'Cada página se guarda como imagen. Cuando hay varias, se agrupan en un ZIP.'
@@ -2138,13 +2219,14 @@ function App() {
                         : 'Texto en UTF-8 con las columnas de las tablas separadas por tabulaciones.'}
                 </p>
                 {!toImage &&
+                  !convertMany &&
                   !(format === 'docx' && wordView === 'layout') &&
                   pages.some(
                     (page) => !page.ocr && (page.hasImages || hasNewImage(page) || scanCandidate(page)),
                   ) && (
                     <p>Se usará OCR local en los escaneos. Puede tardar. Revisa las palabras reconocidas.</p>
                   )}
-                {doc?.protected && <p>Este formato se guarda sin la contraseña del PDF.</p>}
+                {doc?.protected && !(convertMany && !toImage) && <p>Este formato se guarda sin la contraseña del PDF.</p>}
                 {error && (
                   <div className="error2" role="alert">
                     {error}

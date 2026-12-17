@@ -617,7 +617,8 @@ html.dark .toolNote svg:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thu
 }
 html.dark .toolSuccess:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
 html.dark .docStrip:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
-html.dark .toolBody .pickPdf:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+html.dark .toolBody .pickPdf:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .formatDialog .pickPdf:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
   color: #77879f;
 }
 html.dark .docStrip:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
@@ -631,7 +632,8 @@ html.dark .toolSuccess:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thum
   color: #6ee3c3;
   background: #123727;
 }
-html.dark .toolBody .pickPdf:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+html.dark .toolBody .pickPdf:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .formatDialog .pickPdf:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
   border: 1px dashed #436ebc;
   background: #0e1629;
   color: #6d95e4;

@@ -45,10 +45,12 @@ Abre la flecha junto a **Exportar PDF** y elige el formato. **Todo el documento*
 
 | Formato | Resultado |
 | --- | --- |
-| Word | Texto y tablas editables, o una imagen por página para conservar el diseño. Un escaneo sale como documento editable con su formato (negritas, justificado, sangrías, numeración y viñetas como listas de Word, tablas); el texto que se repite arriba de cada hoja va en el encabezado, se corrigen errores claros del OCR ("Esperanzay", "llícito") y membrete, firmas y sellos van como imagen. |
+| Word | Texto y tablas editables, o una imagen por página para conservar el diseño. Un escaneo sale como documento editable con su formato (negritas, justificado, sangrías, numeración y viñetas como listas de Word, tablas); el texto que se repite arriba de cada hoja va en el encabezado, se corrigen errores claros del OCR ("Esperanzay", "llícito", tildes que el propio documento usa), los espacios anchos de un renglón justificado quedan como espacios, los renglones de firma (grado, cargo, institución) no se juntan en un párrafo y membrete, firmas y sellos van como imagen. |
 | Excel | Una hoja por página, con tablas detectadas, texto y una imagen de referencia. |
 | PNG o JPG | Una imagen por página. Si seleccionas varias, se agrupan en un ZIP. |
 | TXT | Texto UTF-8 organizado por páginas. |
+
+Para pasar **varios PDF a Word** (o a Excel o texto) de una vez, elige **Varios PDF de mi equipo** en **Documentos** y selecciona hasta 20 archivos. Pliego los convierte enteros y los entrega en un ZIP; los que no pudo convertir (con contraseña, protegidos o dañados) aparecen en «No convertidos.txt».
 
 Pliego intenta reconocer el texto de los escaneos durante la exportación en los formatos editables. Puedes revisar el resultado y elegir el modo de fondo en la herramienta **OCR**.
 

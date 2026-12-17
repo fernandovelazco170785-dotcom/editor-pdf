@@ -279,6 +279,18 @@ def _office():
             _line(page, 60, 280, [("identificados,", "hebo"), ("lo que podría comprometer la continuidad.", "helv")])
             _line(page, 60, 310, [("Los alumnosy los docentes viajaron juntos ayer a la ciudad. Los alumnos expusieron y los", "helv")], 475)
             _line(page, 60, 325, [("alumnos presentaron su informe.", "helv")])
+            # Un renglón justificado con pocas palabras deja espacios grandes entre ellas.
+            _line(page, 60, 355, [("Por lo expuesto se recomienda que el resultado tanto físico como digital que se", "helv")], 475)
+            _line(page, 60, 370, [("adjunta, del ejercicio aplicativo realizado", "helv")], 475)
+            _line(page, 60, 385, [("sea remitido para su explotación.", "helv")])
+            # Una sola mayúscula con tilde no cambia el alto del renglón.
+            _line(page, 60, 415, [("Los grupos del ejercicio forman una red con el ÓRGANO de control de la zona y los", "helv")], 475)
+            _line(page, 60, 430, [("Hijos de la zona, que articulan la producción y el acopio en la región del oriente.", "helv")], 475)
+            _line(page, 60, 445, [("Las redes siguen activas.", "helv")])
+            # Cargo y dependencia debajo del nombre: cada dato en su renglón.
+            _line(page, 140, 480, [("Coronel EP (R)", "helv")])
+            _line(page, 140, 495, [("Coordinador Académico de los Programas Académicos de Inteligencia Militar", "helv")])
+            _line(page, 140, 510, [("Escuela Superior de las Fuerzas Armadas", "helv")])
         else:
             _line(page, 60, 140, [("Las tareas encomendadas a los grupos de trabajo fueron las siguientes:", "helv")])
             for k, text in enumerate([BODY, BODY]):
@@ -355,6 +367,22 @@ class ScanOfficeTest(unittest.TestCase):
 
     def test_joined_words_are_split(self):
         self.assertIn("alumnos y los docentes", self.paragraph("docentes").text)
+
+    def test_wide_spaces_are_spaces(self):
+        paragraph = self.paragraph("Por lo expuesto")
+        self.assertIn("adjunta, del ejercicio aplicativo realizado sea remitido", paragraph.text)
+        self.assertNotIn("\t", paragraph.text)
+
+    def test_capital_accent_keeps_paragraph(self):
+        paragraph = self.paragraph("Los grupos del ejercicio")
+        self.assertIn("Hijos de la zona", paragraph.text)
+        self.assertIn("siguen activas", paragraph.text)
+
+    def test_stacked_lines_stay_apart(self):
+        office = self.paragraph("Coordinador Académico")
+        self.assertNotIn("Escuela", office.text)
+        self.assertNotIn("Coronel", office.text)
+        self.assertTrue(self.paragraph("Escuela Superior de las Fuerzas Armadas").text.startswith("Escuela"))
 
 
 if __name__ == "__main__":

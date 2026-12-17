@@ -452,6 +452,23 @@ def convert():
         return Response(content, mimetype=mime)
 
 
+@app.post("/api/convert-batch")
+def convert_batch():
+    """Convierte varios PDF de la carpeta del usuario a Word (o Excel o texto). Nada se guarda."""
+    uploads = request.files.getlist("file")
+    if len(uploads) > conversions.MAX_BATCH:
+        abort(422, f"Puedes convertir hasta {conversions.MAX_BATCH} PDF a la vez.")
+    options = json.loads(request.form.get("options") or "{}")
+    files = [(upload.filename or "documento.pdf", upload.read()) for upload in uploads]
+    with LOCK:
+        archive, done, failed = conversions.convert_batch(files, options)
+    if not done:
+        name, why = failed[0]
+        abort(422, f"No se convirtió ningún PDF. {name}: {why}"[:280])
+    return Response(archive, mimetype="application/zip",
+                    headers={"X-Converted": str(done), "X-Failed": str(len(failed))})
+
+
 @app.post("/api/tools")
 def tools():
     session = lookup(request.form["key"])

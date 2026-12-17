@@ -81,7 +81,10 @@ class Line:
     def height(self):
         """Tamaño según el alto del renglón y las letras que tiene (con o sin "g", "p", "y")."""
         text = self.text
-        top = .9 if _ACCENT & set(text) else .73 if _TALL & set(text) else .53
+        # El alto que se mide es el de la palabra típica: una sola mayúscula con tilde
+        # ("Única") no hace más alto todo el renglón.
+        accents = sum(bool(_ACCENT & set(w.text)) for w in self.words)
+        top = .9 if 2 * accents > len(self.words) else .73 if _TALL & set(text) else .53
         bottom = .21 if _LOW & set(text) else 0
         # Las cajas del OCR traen un margen de 8,5 % del alto, entre 0,75 y 1,5 puntos.
         h = median(w.rect.height for w in self.words)
@@ -535,13 +538,35 @@ def _paragraphs(lines, left, right):
     paragraphs = []
     for line in lines:
         prev = paragraphs[-1] if paragraphs else None
-        if prev and _continues(prev, line, left, right, width):
+        if prev and _continues(prev, line, left, right, width) and not _stacked(paragraphs, line, left, right, width):
             prev.lines.append(line)
         else:
             paragraphs.append(Paragraph([line]))
     for p in paragraphs:
+        # Dentro del párrafo, un espacio grande del texto justificado es un espacio, no una
+        # tabulación: las tabulaciones solo tienen sentido en el primer renglón.
+        for line in p.lines[1:]:
+            if len(line.parts) > 1:
+                line.parts = [[w for part in line.parts for w in part]]
         _shape(p, left, right, width)
     return paragraphs
+
+
+def _stacked(paragraphs, line, left, right, width):
+    """Renglones sueltos uno debajo de otro (cargo, dependencia, firma) no se unen.
+
+    Debajo de un renglón corto, otro que empieza en el mismo sitio y no llega justo al
+    margen derecho es otro dato del bloque ("Coordinador Académico…" y "Escuela
+    Superior…"), aunque sea largo. Un párrafo justificado llega al margen.
+    """
+    prev = paragraphs[-1]
+    if len(prev.lines) != 1 or len(paragraphs) < 2:
+        return False
+    above, first = paragraphs[-2].lines[-1], prev.lines[0]
+    size = first.size
+    pitch, before = line.rect.y0 - first.rect.y0, first.rect.y0 - above.rect.y0
+    return (abs(above.rect.x0 - first.rect.x0) < .9 * size and abs(pitch - before) < .35 * size
+            and right - above.rect.x1 > .1 * width and right - first.rect.x1 > .015 * width)
 
 
 def _centered(line, left, right):
@@ -1221,8 +1246,10 @@ def write(document, page, segments, number):
     _styles(lines, scan)
     # Lo que el OCR leyó mal ("Esperanzay", "llícito"), con las palabras de todo el documento.
     counts = document.__dict__.get("pliego_words") or ocr_es.vocabulary(l.text for l in lines)
-    for line in lines:
-        ocr_es.fix_words(line.words, counts)
+    for n, line in enumerate(lines):
+        # La última palabra del renglón sigue en el renglón de abajo ("Practica / Profesional").
+        follow = lines[n + 1].words[0].text if n + 1 < len(lines) else ""
+        ocr_es.fix_words(line.words, counts, follow)
     scan.base = median([w.stroke / l.size for l in lines for w in l.words
                         if w.stroke and sum(c.isalpha() for c in w.text) >= 3] or [0])
     tables = [(meta["rect"], meta, rows) for _, kind, rows, *rest in segments
