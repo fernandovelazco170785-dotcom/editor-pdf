@@ -48,6 +48,7 @@ import {
   FileType,
   Moon,
   Sun,
+  AppWindow,
 } from 'lucide-react'
 import '@fontsource-variable/inter'
 import './style.css'
@@ -64,7 +65,16 @@ import logo from './mark.svg'
 import { Canvas, Thumb } from './Canvas'
 import { Inspector } from './Inspector'
 import { version } from '../package.json'
-import { AUTOSAVE_MS, createAutosaver, idbStore, recoveryAge, shouldAutosave, type Recovery } from './recovery'
+import {
+  AUTOSAVE_MS,
+  claimSlot,
+  createAutosaver,
+  idbStore,
+  recoveryAge,
+  shouldAutosave,
+  type Locks,
+  type Recovery,
+} from './recovery'
 import { addSignature, clearBackground, fitSize, listSignatures, removeSignature, type Signature } from './signatures'
 import { allowWrite, canSaveToDisk, droppedHandle, kindFor, pickToOpen, pickToSave, suggestedName, writeFile, type DiskFile } from './files'
 import {
@@ -200,9 +210,26 @@ function App() {
     }
   })
   // Copia automática del proyecto en este navegador; se borra al guardar o al descartar.
+  // Cada pestaña del navegador tiene su propia copia.
   const autosaver = useMemo(() => {
     try {
-      return createAutosaver(idbStore())
+      let tabs: Storage | undefined
+      try {
+        tabs = sessionStorage
+      } catch {
+        tabs = undefined
+      }
+      const claim = claimSlot(tabs, (navigator as Navigator & { locks?: Locks }).locks).catch(() => ({
+        slot: 'actual',
+        live: new Set<string>(),
+      }))
+      return createAutosaver(
+        idbStore(
+          indexedDB,
+          claim.then((c) => c.slot),
+        ),
+        claim.then((c) => c.live),
+      )
     } catch {
       return null
     }
@@ -766,14 +793,16 @@ function App() {
     const file = new File([copy.data], copy.name.replace(/\.pdf$/i, '') + ' (recuperado).pliego')
     // El trabajo recuperado sigue sin guardar hasta que el usuario lo guarde.
     if (await load(file)) {
+      autosaver?.adopt(copy).catch(() => {})
       setDirty(true)
       notify('Trabajo recuperado. Guárdalo para conservarlo.')
     }
   }
   function forgetRecovery() {
+    const slot = recovered?.slot
     setRecovered(null)
     setModal(undefined)
-    autosaver?.clear().catch(() => {})
+    autosaver?.forget(slot).catch(() => {})
   }
   async function saveThenOpen() {
     // Guarda el proyecto actual y, si salió bien, abre el documento pendiente.
@@ -982,7 +1011,8 @@ function App() {
     setMenu('')
   }
   useEffect(() => {
-    load(new URLSearchParams(location.search).get('ejemplo') === 'estructura' ? 'structure' : 'demo')
+    const query = new URLSearchParams(location.search)
+    load(query.has('nuevo') ? 'blank' : query.get('ejemplo') === 'estructura' ? 'structure' : 'demo')
     autosaver
       ?.read()
       .then((copy) => {
@@ -1283,6 +1313,15 @@ function App() {
                   <button onClick={() => requestOpen('blank')}>
                     <FilePlus2 />
                     Nuevo PDF en blanco
+                  </button>
+                  <button
+                    onClick={() => {
+                      setMenu('')
+                      window.open(location.pathname + '?nuevo', '_blank')
+                    }}
+                  >
+                    <AppWindow />
+                    Abrir otra pestaña de Pliego
                   </button>
                   <button onClick={() => requestOpen('demo')}>
                     <BookOpen />

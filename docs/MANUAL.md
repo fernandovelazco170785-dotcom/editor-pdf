@@ -12,6 +12,10 @@ La barra de herramientas aparece bajo las opciones de edición. Pulsa **Herramie
 
 Escanea o fotografía tu firma o el sello sobre papel blanco y guárdalo como PNG o JPG. Pulsa **Firma → Agregar firma o sello…** y elige el archivo. Pliego quita el fondo claro, guarda la imagen en este navegador y la coloca en la página. La próxima vez solo tendrás que pulsar **Firma** y elegirla de la lista. Puedes moverla y cambiar su tamaño como cualquier imagen. La **×** junto a cada firma la borra del navegador. Se guardan hasta 8 y nunca salen de tu equipo. Es una firma visible, no una firma digital con certificado.
 
+## Varios PDF a la vez
+
+Pulsa el nombre del documento y elige **Abrir otra pestaña de Pliego**. Se abre una pestaña nueva del navegador con un PDF en blanco, donde puedes abrir otro documento. Cada pestaña trabaja por su cuenta, con su propio historial de deshacer y su propia copia automática, y el nombre del documento aparece en la pestaña.
+
 ## Tema oscuro
 
 El botón de la luna, arriba a la derecha, cambia la interfaz a colores oscuros; el sol la devuelve al tema claro. Las páginas del PDF y las miniaturas se siguen viendo blancas, tal como se imprimen. Pliego recuerda tu elección en este navegador. Si nunca la cambiaste, sigue el tema de Windows.
@@ -168,7 +172,7 @@ En Chrome y Edge, Pliego guarda como un editor de escritorio: **Guardar** escrib
 | Ctrl+Mayús+S | **Guardar como…**: elige carpeta, nombre y tipo. Sin Chrome ni Edge, descarga un proyecto .pliego. |
 | Ctrl+O | Abre un PDF o proyecto. El programa avisa si hay cambios sin guardar. |
 
-Mientras haya cambios sin guardar, Pliego hace cada minuto y medio una copia automática del proyecto en este navegador. Si la pestaña o el programa se cierran sin guardar, al volver a abrir Pliego te ofrece **Recuperar** o **Descartar copia**. La copia se borra al guardar o al descartar los cambios, y nunca sale de tu equipo. No se hace copia de los PDF protegidos con contraseña ni de documentos de más de 150 MB, así que guárdalos antes de cerrar. Los proyectos pueden contener el texto y las imágenes previas a la edición, aunque los hayas borrado. El historial de deshacer solo está disponible en la sesión abierta. No compartas un proyecto si solo quieres entregar el resultado final. Para los PDF cifrados, usa **Exportar PDF**. Se mantiene la protección y se desactiva el formato de proyecto sin cifrar. Los documentos con firmas digitales detectadas requieren una copia sin firmar. Por eso un PDF firmado con **Firma digital** no se vuelve a abrir en Pliego para editarlo: conserva el original sin firmar.
+Mientras haya cambios sin guardar, Pliego hace cada minuto y medio una copia automática del proyecto en este navegador. Si la pestaña o el programa se cierran sin guardar, al volver a abrir Pliego te ofrece **Recuperar** o **Descartar copia**. Cada pestaña de Pliego tiene su propia copia, y al abrir solo se ofrece la de una pestaña que ya se cerró. La copia se borra al guardar o al descartar los cambios, y nunca sale de tu equipo. No se hace copia de los PDF protegidos con contraseña ni de documentos de más de 150 MB, así que guárdalos antes de cerrar. Los proyectos pueden contener el texto y las imágenes previas a la edición, aunque los hayas borrado. El historial de deshacer solo está disponible en la sesión abierta. No compartas un proyecto si solo quieres entregar el resultado final. Para los PDF cifrados, usa **Exportar PDF**. Se mantiene la protección y se desactiva el formato de proyecto sin cifrar. Los documentos con firmas digitales detectadas requieren una copia sin firmar. Por eso un PDF firmado con **Firma digital** no se vuelve a abrir en Pliego para editarlo: conserva el original sin firmar.
 
 ## Atajos
 
