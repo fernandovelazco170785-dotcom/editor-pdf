@@ -96,6 +96,59 @@ def _save(doc, password, encrypted, *, new_password=None, compress=False):
     return result
 
 
+# Pasos para llegar a un tamaño: cada uno baja la resolución y la calidad de las imágenes.
+# No se baja de 96 ppp para que un escaneo siga siendo legible.
+SHRINK_STEPS = ((150, 75), (130, 65), (110, 55), (96, 45))
+
+
+def _resample_images(doc, dpi, quality):
+    """Vuelve a guardar en JPEG las fotos y escaneos a la resolución indicada, según el tamaño en que se ven."""
+    from PIL import Image
+
+    shown, skip = {}, set()
+    for page in doc:
+        for info in page.get_images(full=True):
+            xref = info[0]
+            # Con transparencia o en blanco y negro puro se dejan como están: JPEG no les conviene.
+            if info[1] or info[4] == 1:
+                skip.add(xref)
+                continue
+            for r in page.get_image_rects(xref):
+                wide = max(r.width, r.height)
+                if xref not in shown or wide > shown[xref][1]:
+                    shown[xref] = (page, wide)
+    for xref, (page, wide) in shown.items():
+        if xref in skip or wide <= 0:
+            continue
+        pix = fitz.Pixmap(doc, xref)
+        if pix.alpha:
+            continue
+        if pix.n not in (1, 3):
+            pix = fitz.Pixmap(fitz.csRGB, pix)
+        image = Image.frombytes("L" if pix.n == 1 else "RGB", (pix.width, pix.height), pix.samples)
+        scale = min(1, dpi / (max(pix.width, pix.height) / (wide / 72)))
+        if scale < 1:
+            image = image.resize((max(1, round(pix.width * scale)), max(1, round(pix.height * scale))),
+                                 Image.LANCZOS)
+        out = io.BytesIO()
+        image.save(out, "JPEG", quality=quality, optimize=True)
+        if out.tell() < len(doc.xref_stream_raw(xref) or b""):
+            page.replace_image(xref, stream=out.getvalue())
+
+
+def _shrink(data, limit, best):
+    """Prueba pasos cada vez más fuertes y se queda con el primero que entra en el límite, o el más pequeño."""
+    for dpi, quality in SHRINK_STEPS:
+        with fitz.open("pdf", data) as doc:
+            _resample_images(doc, dpi, quality)
+            result = _save(doc, "", False, compress=True)
+        if len(result) < len(best):
+            best = result
+        if len(best) <= limit:
+            break
+    return best
+
+
 def _number(page, label, position):
     w, h = page.rect.width, page.rect.height
     unit = fitz.get_text_length(label, fontname="helv", fontsize=1)
@@ -395,12 +448,19 @@ def process(data: bytes, action: str, options: dict, extra: bytes | None = None,
         elif action == "protect":
             return _save(doc, password, encrypted, new_password=options.get("password") or "")
         elif action == "compress":
+            target = options.get("target_kb") or 0
+            if type(target) is not int or not 0 <= target <= 1024 * 1024:
+                raise ValueError("Indica el tamaño máximo en KB, por ejemplo 2048 para 2 MB.")
             # rewrite_images puede perder referencias a fuentes al conservar
             # el cifrado en MuPDF 1.26. En estos archivos solo se usa Deflate.
-            if not encrypted and any(doc.get_page_images(i) for i in range(len(doc))):
+            images = not encrypted and any(doc.get_page_images(i) for i in range(len(doc)))
+            if images:
                 doc.rewrite_images(dpi_threshold=240, dpi_target=180, quality=85, bitonal=False)
             compact = _save(doc, password, encrypted, compress=True)
-            return compact if len(compact) < len(data) else data
+            best = compact if len(compact) < len(data) else data
+            if target and images and len(best) > target * 1024:
+                best = _shrink(data, target * 1024, best)
+            return best
         elif action in ("extract", "rotate", "number", "watermark", "headerfooter", "redact", "highlight"):
             indices = _selection(options.get("range", ""), len(doc))
             if action == "extract":

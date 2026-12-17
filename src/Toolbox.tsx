@@ -226,6 +226,9 @@ type Props = {
 }
 const kb = (bytes: number) =>
   bytes > 1048576 ? (bytes / 1048576).toFixed(2) + ' MB' : Math.ceil(bytes / 1024) + ' KB'
+// Mensaje cuando el PDF no entra en el tamaño pedido sin que los escaneos dejen de leerse.
+const missed = (limitKb: number) =>
+  'no bajó de ' + kb(limitKb * 1024) + ' sin que las imágenes dejen de leerse. Prueba a dividir el PDF.'
 
 export function Toolbox({ doc, pages, current, close, discuss, go, action, commit }: Props) {
   const [range, setRange] = useState(action === 'extract' ? String(current + 1) : ''),
@@ -267,6 +270,8 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
   const [checks, setChecks] = useState<SignatureCheck[]>(),
     [notice, setNotice] = useState<{ title: string; details: string[] }>()
   const [archiveMode, setArchiveMode] = useState('text')
+  const [useLimit, setUseLimit] = useState(false),
+    [limitMb, setLimitMb] = useState('2')
   const [photos, setPhotos] = useState<File[]>([]),
     [photoMode, setPhotoMode] = useState('color'),
     [photoSize, setPhotoSize] = useState('a4'),
@@ -388,6 +393,9 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
         setChecks(result.signatures)
         return
       }
+      const limit = action === 'compress' && useLimit ? Math.round(parseFloat(limitMb.replace(',', '.')) * 1024) : 0
+      if (action === 'compress' && useLimit && !(limit >= 50 && limit <= 1048576))
+        throw Error('Indica el tamaño máximo en MB, de 0,05 a 1024.')
       if (action === 'protect' && (!password || password !== repeat))
         throw Error('Introduce dos veces la misma contraseña.')
       if ((action === 'merge' || action === 'compare') && !file) throw Error('Selecciona el segundo PDF.')
@@ -440,6 +448,7 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
                   ? archiveMode
                   : undefined,
           size: action === 'photos' ? photoSize : undefined,
+          target_kb: limit || undefined,
           crop: action === 'photos' ? crop : undefined,
           header,
           footer,
@@ -476,7 +485,7 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
         const position = inserted ? +after : action === 'extract' || action === 'photos' ? 0 : (result.focus ?? current)
         const status =
           action === 'compress'
-            ? kb(result.previous) + ' → ' + kb(next.bytes)
+            ? kb(result.previous) + ' → ' + kb(next.bytes) + (limit && next.bytes > limit * 1024 ? ' · ' + missed(limit) : '')
             : action === 'protect'
               ? 'Protección activada al exportar'
               : item[1] + ' · Cambio aplicado'
@@ -497,7 +506,9 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
       const previous = Number(res.headers.get('X-Original-Size'))
       setDone(
         action === 'compress'
-          ? blob.size >= previous
+          ? limit && blob.size > limit * 1024
+            ? kb(previous) + ' → ' + kb(blob.size) + ' · ' + missed(limit)
+            : blob.size >= previous
             ? 'Ya estaba optimizado. Se conservó el tamaño original.'
             : kb(previous) +
               ' → ' +
@@ -1111,10 +1122,32 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
               </>
             )}
             {action === 'compress' && (
-              <p>
-                Las imágenes de alta resolución se pueden reducir a 180 ppp. Revisa las ilustraciones de
-                detalle antes de imprimir.
-              </p>
+              <>
+                <p>
+                  Las imágenes de alta resolución se pueden reducir a 180 ppp. Revisa las ilustraciones de
+                  detalle antes de imprimir.
+                </p>
+                <label className="checkRow">
+                  <input type="checkbox" checked={useLimit} onChange={(e) => setUseLimit(e.target.checked)} />
+                  Que no pase de un tamaño
+                </label>
+                {useLimit && (
+                  <label>
+                    Tamaño máximo (MB)
+                    <input
+                      className="field"
+                      inputMode="decimal"
+                      value={limitMb}
+                      onChange={(e) => setLimitMb(e.target.value)}
+                    />
+                    <small>
+                      Útil cuando una mesa de partes o un aula virtual pide, por ejemplo, menos de 2 MB. Pliego baja la
+                      resolución de las fotos y escaneos poco a poco, hasta 96 ppp, y se detiene apenas entra.
+                      Este documento pesa {kb(doc.bytes)}.
+                    </small>
+                  </label>
+                )}
+              </>
             )}
             {action === 'compare' && (
               <p>Se comparan las líneas de texto. En escaneos, usa OCR antes de comparar.</p>

@@ -276,6 +276,38 @@ class TestPDFTools(unittest.TestCase):
         small = pdf("Texto")
         self.assertLessEqual(len(process(small, "compress", {})), len(small))
 
+    def test_compression_to_a_target_size(self):
+        import random
+        rnd = random.Random(7)
+        with fitz.open() as doc:
+            for n in range(3):
+                # Un escaneo de 300 ppp con textura, que JPEG no puede comprimir mucho.
+                scan = Image.effect_noise((620, 877), 40).convert("RGB").resize((2480, 3508))
+                scan.paste((rnd.randrange(256), 40, 40), (200, 200, 900, 500))
+                stream = io.BytesIO()
+                scan.save(stream, "JPEG", quality=95)
+                page = doc.new_page(width=595, height=842)
+                page.insert_image(page.rect, stream=stream.getvalue())
+                page.insert_text((60, 100), f"Hoja {n + 1}", fontsize=20)
+            data = doc.tobytes()
+        self.assertGreater(len(data), 3 * 1024 * 1024)
+        small = process(data, "compress", {"target_kb": 1024})
+        self.assertLessEqual(len(small), 1024 * 1024)
+        with fitz.open("pdf", small) as doc:
+            self.assertEqual(doc[2].get_text().strip(), "Hoja 3")
+            # Nunca baja de 96 ppp: 595 pt de ancho son 8,26 pulgadas.
+            self.assertGreaterEqual(doc[0].get_images()[0][2], 790)
+        # Si no entra ni a 96 ppp, entrega lo más pequeño que logró.
+        tiny = process(data, "compress", {"target_kb": 60})
+        self.assertLess(len(tiny), len(small))
+        self.assertGreater(len(tiny), 60 * 1024)
+        # Un PDF solo de texto no cambia por pedir un tamaño.
+        text = pdf("Texto")
+        self.assertLessEqual(len(process(text, "compress", {"target_kb": 1})), len(text))
+        for bad in (-1, "2", 2.5):
+            with self.assertRaises(ValueError):
+                process(data, "compress", {"target_kb": bad})
+
     def test_compare_text_lines_extra_pages_and_truncation(self):
         before = pdf("Línea A\nAnterior", "Sin cambio")
         after = pdf("Línea A\nVersión nueva", "Sin   cambio", "Más páginas")
