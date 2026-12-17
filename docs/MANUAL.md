@@ -37,7 +37,7 @@ Abre la **flecha junto a Exportar PDF** y elige el formato. En **Páginas** ver�
 
 | Formato | Resultado |
 |---|---|
-| Word (.docx) | **Texto y tablas editables** recupera el contenido y puede redistribuirlo. **Conservar diseño de cada página** inserta cada página completa como una imagen y conserva el aspecto visual. |
+| Word (.docx) | **Texto y tablas editables** recupera el contenido y puede redistribuirlo. **Conservar diseño de cada página** inserta cada página completa como una imagen y conserva el aspecto visual. En un **escaneo** (por ejemplo un oficio o informe pasado por escáner), **Texto y tablas editables** lee el texto y lo arma como un documento de Word: misma hoja y márgenes, títulos centrados, negritas, subrayados, párrafos justificados, sangrías como en «Asunto :», viñetas y tablas con líneas. El membrete, el pie de página, los logos, las firmas y los sellos van como imágenes en su sitio. Revisa siempre el resultado: el reconocimiento puede confundir alguna letra o número. |
 | Excel (.xlsx) | Una hoja por página con texto, tablas detectadas y una imagen de la página a la derecha. Las celdas contienen texto literal. Revisa la detección y los importes antes de hacer cálculos. |
 | Texto (.txt) | Texto UTF-8 por páginas. Las columnas de tablas se separan con tabulaciones. Se indica si alguna página no tiene texto reconocido. Las imágenes no se incluyen en texto plano. |
 | PNG o JPG | Una imagen por página a 96, 150 o 300 ppp. Si hay varias páginas recibirás un ZIP con archivos numerados. Los planos de gran tamaño se ajustan al límite de 32 megapíxeles por imagen y 10.000 píxeles por lado. |

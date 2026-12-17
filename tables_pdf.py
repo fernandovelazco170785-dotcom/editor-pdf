@@ -19,7 +19,8 @@ def _merge(lines):
     """Unifica trazos paralelos cercanos, incluidos los dos lados de un borde grueso."""
     bands = []
     for pos, start, end in sorted(lines):
-        if not bands or pos - bands[-1][0][0] > _TOL:
+        # Un borde grueso del escaneo da varias filas de píxeles seguidas: es una sola línea.
+        if not bands or pos - bands[-1][-1][0] > _TOL or pos - bands[-1][0][0] > 2.5 * _TOL:
             bands.append([])
         bands[-1].append((pos, start, end))
     merged = []
@@ -389,7 +390,7 @@ def detect(page: fitz.Page, blocks: list[dict]) -> list[dict]:
     accepted, regions = [], []
     occupied = 0
 
-    def add(grid, method):
+    def add(grid, method, ruled=False):
         nonlocal occupied
         xs, ys, spans = grid
         region = fitz.Rect(xs[0], ys[0], xs[-1], ys[-1])
@@ -400,19 +401,21 @@ def detect(page: fitz.Page, blocks: list[dict]) -> list[dict]:
         table = _table(grid, entries, method)
         if method == "text" and any(cell.get("locked") for cell in table["cells"]):
             return
+        # Ruled: the grid comes from lines drawn on the page, not from aligned text.
+        table["ruled"] = ruled
         accepted.append(table)
         regions.append(region)
         occupied += len(spans)
 
     for grid in _grids(_vector_lines(page)):
-        add(grid, "lines")
+        add(grid, "lines", True)
     ocr = any(block.get("ocr") for _, block in entries)
     if ocr:
         scale = min(3.5, 5500 / max(page.rect.width, page.rect.height),
                     (9_000_000 / page.rect.get_area()) ** .5)
         pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale), annots=False, colorspace=fitz.csGRAY)
         for grid in _scan_grids(pix, scale):
-            add(grid, "ocr")
+            add(grid, "ocr", True)
     other = [(box, block) for box, block in entries if not any(box.intersects(r) for r in regions)]
     for run in _runs(other):
         if grid := _column_grid(run, page.rect):

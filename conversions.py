@@ -7,6 +7,7 @@ import zipfile
 
 import pymupdf as fitz
 from docx import Document
+from docx.enum.section import WD_SECTION
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Pt, RGBColor
 from openpyxl import Workbook
@@ -19,6 +20,7 @@ import forms_pdf
 import motor
 import ocr_local
 import pdf_tools
+import scan_word
 import tables_pdf
 
 MIME = {
@@ -68,12 +70,12 @@ def _grids(page, blocks):
                 ):
                     values = table.extract()
                     if any(any(row) for row in values):
-                        result.append((fitz.Rect(table.bbox), values))
+                        result.append((fitz.Rect(table.bbox), values, None))
         except (ValueError, RuntimeError, IndexError, TypeError, ZeroDivisionError):
             pass
     for table in tables_pdf.detect(page, blocks):
         rect = tables_pdf._bounds(table)
-        if any(rect.intersects(other) for other, _ in result):
+        if any(rect.intersects(other) for other, *_ in result):
             continue
         if any(c.get("locked") for c in table["cells"]):
             continue
@@ -81,8 +83,13 @@ def _grids(page, blocks):
         for c in table["cells"]:
             values[c["row"]][c["col"]] = c["text"]
         if any(any(row) for row in values):
-            result.append((rect, values))
+            result.append((rect, values, table))
     return result
+
+
+def _scanned(blocks):
+    texts = [b for b in blocks if str(b.get("text", "")).strip()]
+    return bool(texts) and sum(bool(b.get("ocr")) for b in texts) >= 0.6 * len(texts)
 
 
 def _segments(page, blocks, pictures, recognized=False):
@@ -114,21 +121,34 @@ def _segments(page, blocks, pictures, recognized=False):
             ) from exc
     # Keep the user's reading order. Insert each table in place of its text.
     grids = _grids(page, blocks)
+    scanned = pictures and _scanned(blocks)
+    if scanned:
+        # In Word, a scan keeps only tables drawn with lines. Text aligned in
+        # columns (a justified paragraph, "Asunto: ...") stays as paragraphs.
+        grids = [g for g in grids if g[2] is not None and g[2].get("ruled")]
+    by_id = {b.get("id"): b for b in blocks}
+
+    def table(n):
+        rect, rows, info = grids[n]
+        ids = {i for c in (info or {}).get("cells", []) for i in c.get("ids", [])}
+        return (rect.y0, "table", rows, {"rect": rect, "table": info,
+                                         "blocks": [by_id[i] for i in ids if i in by_id]})
+
     included = set()
     segments = []
     for block in blocks:
         box = tables_pdf._bounds(block)
         middle = (box.tl + box.br) * 0.5
-        table = next((n for n, (area, _) in enumerate(grids) if middle in area), None)
-        if table is None:
+        found = next((n for n, (area, *_) in enumerate(grids) if middle in area), None)
+        if found is None:
             segments.append((box.y0, "text", block))
-        elif table not in included:
-            included.add(table)
-            segments.append((grids[table][0].y0, "table", grids[table][1]))
-    for n, (rect, rows) in enumerate(grids):
+        elif found not in included:
+            included.add(found)
+            segments.append(table(found))
+    for n in range(len(grids)):
         if n not in included:
-            segments.append((rect.y0, "table", rows))
-    if pictures:
+            segments.append(table(n))
+    if pictures and not scanned:
         seen = set()
         for item in embedded.placements(page):
             rect = tables_pdf._bounds(item) & page.rect
@@ -154,10 +174,27 @@ def _segments(page, blocks, pictures, recognized=False):
     return segments
 
 
-def _word(document, page, segments):
+def _word(document, page, segments, number=0):
+    texts = [value for _, kind, value, *_ in segments if kind == "text"]
+    photos = sum(value.get_area() for _, kind, value, *_ in segments if kind == "picture")
+    if _scanned(texts) or (not texts and photos > .5 * page.rect.get_area()):
+        scan_word.write(document, page, segments, number)
+        document.pliego_scan = True
+        return
+    if number:
+        if getattr(document, "pliego_scan", False):
+            # After a scanned page with its own size and margins, go back to the usual page.
+            section = document.add_section(WD_SECTION.NEW_PAGE)
+            section.page_width, section.page_height = Pt(612), Pt(792)
+            section.left_margin = section.right_margin = Pt(54)
+            section.top_margin = section.bottom_margin = Pt(44)
+            section.footer.is_linked_to_previous = False
+            document.pliego_scan = False
+        else:
+            document.add_page_break()
     if not segments:
         segments = [(0, "picture", page.rect)]
-    for _, kind, value in segments:
+    for _, kind, value, *_ in segments:
         if kind == "picture":
             width = min(value.width, 468, 630 * value.width / value.height)
             document.add_picture(io.BytesIO(_raster(page, "png", 150, value)), width=Pt(width))
@@ -181,7 +218,7 @@ def _word(document, page, segments):
 
 
 def _rows(segments):
-    for _, kind, value in segments:
+    for _, kind, value, *_ in segments:
         if kind == "table":
             yield [[_clean(cell) for cell in row] for row in value]
         elif kind == "text":
@@ -272,9 +309,7 @@ def convert(doc, req):
         recognized = bool(req.get("pages") and req["pages"][i].get("ocr"))
         segments = _segments(page, req["content"][i], kind == "docx", recognized)
         if kind == "docx":
-            if n:
-                word.add_page_break()
-            _word(word, page, segments)
+            _word(word, page, segments, n)
         elif kind == "xlsx":
             sheet = book.create_sheet(f"Página {i + 1}")
             _excel(sheet, segments)
