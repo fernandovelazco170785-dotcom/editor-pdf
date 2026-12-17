@@ -14,7 +14,9 @@ try:
     from cryptography.hazmat.primitives.asymmetric import rsa
     from cryptography.hazmat.primitives.serialization import pkcs12
     from cryptography.x509.oid import NameOID
+    from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
     from pyhanko.pdf_utils.reader import PdfFileReader
+    from pyhanko.sign import fields
     from pyhanko.sign.validation import validate_pdf_signature
     from pyhanko_certvalidator import ValidationContext
     import signing
@@ -133,10 +135,31 @@ class TestVerify(unittest.TestCase):
         self.assertEqual(second["covers"], "all")
 
     def test_refuses_unsigned_and_damaged_files(self):
-        with self.assertRaisesRegex(ValueError, "no tiene firmas"):
+        with self.assertRaisesRegex(ValueError, "no tiene firmas") as caught:
             signing.verify_pdf(document(), [])
+        self.assertIsInstance(caught.exception, signing.NoSignatures)
+        self.assertIn("solo un dibujo", " ".join(caught.exception.details))
         with self.assertRaisesRegex(ValueError, "No se pudo leer"):
             signing.verify_pdf(b"no es un pdf", [])
+
+    def test_explains_image_signatures_and_empty_signature_fields(self):
+        """Una firma escaneada es una imagen: Pliego lo dice en vez de darla por buena o mala."""
+        with fitz.open("pdf", document()) as doc:
+            stamp = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 40, 20), False)
+            stamp.clear_with(90)
+            doc[1].insert_image(fitz.Rect(400, 700, 520, 760), pixmap=stamp)
+            scanned = doc.tobytes()
+        with self.assertRaises(signing.NoSignatures) as caught:
+            signing.verify_pdf(scanned, [])
+        self.assertIn("son imágenes", " ".join(caught.exception.details))
+        # Un espacio de firma sin firmar no es una firma.
+        out = io.BytesIO()
+        writer = IncrementalPdfFileWriter(io.BytesIO(document()))
+        fields.append_signature_field(writer, fields.SigFieldSpec("Firma1", on_page=0, box=(60, 60, 260, 120)))
+        writer.write(out)
+        with self.assertRaises(signing.NoSignatures) as caught:
+            signing.verify_pdf(out.getvalue(), [])
+        self.assertIn("espacio para firma digital", caught.exception.details[0])
 
 
 @unittest.skipUnless(signing, "Instala pyHanko con pip install -r requirements.txt")
@@ -187,8 +210,10 @@ class TestSigningAPI(unittest.TestCase):
         [sig] = res["signatures"]
         self.assertTrue(sig["valid"])
         self.assertEqual(sig["signer"], "Fernando Velazco Ñañez")
-        self.assertIn("no tiene firmas",
-                      self.call("verify", 422, data=dict(file=(io.BytesIO(document()), "a.pdf"))).get_json()["error"])
+        unsigned = self.call("verify", 200, data=dict(file=(io.BytesIO(document()), "a.pdf"))).get_json()
+        self.assertEqual(unsigned["signatures"], [])
+        self.assertIn("no tiene firmas", unsigned["notice"]["title"])
+        self.assertTrue(unsigned["notice"]["details"])
         self.call("verify", 422, data={})
 
     def test_refusals(self):

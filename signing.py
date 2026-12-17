@@ -103,6 +103,44 @@ def _date(value):
     return value.astimezone(timezone.utc).isoformat() if value else None
 
 
+class NoSignatures(ValueError):
+    """El PDF no lleva firmas digitales. title y details explican qué tiene en su lugar."""
+
+    def __init__(self, title: str, details: list[str]):
+        super().__init__(" ".join([title, *details]))
+        self.title, self.details = title, details
+
+
+def _has_pictures(data: bytes) -> bool:
+    import pymupdf as fitz
+
+    try:
+        with fitz.open("pdf", data) as doc:
+            return any(doc[i].get_images(full=False) for i in range(min(len(doc), 60)))
+    except Exception:
+        return False
+
+
+def _no_signatures(reader, data: bytes) -> NoSignatures:
+    """Explica por qué no hay nada que verificar: firmas en imagen o un espacio de firma vacío."""
+    details = []
+    try:
+        empty = sum(1 for _ in fields.enumerate_sig_fields(reader, filled_status=False))
+    except Exception:
+        empty = 0
+    if empty:
+        details.append("Tiene un espacio para firma digital, pero nadie lo ha firmado todavía."
+                       if empty == 1 else f"Tiene {empty} espacios para firma digital, pero ninguno está firmado.")
+    if _has_pictures(data):
+        details.append("Las firmas o sellos que ves en sus páginas son imágenes: muestran cómo se ve la firma, "
+                       "pero no se pueden verificar.")
+    else:
+        details.append("Si ves una firma en sus páginas, es solo un dibujo y no se puede verificar.")
+    details.append("Solo se puede verificar una firma digital hecha con un certificado, "
+                   "como las de DNIe, ReFirma o Firma Perú.")
+    return NoSignatures("Este PDF no tiene firmas digitales.", details)
+
+
 def verify_pdf(data: bytes, trust_roots=None) -> list[dict]:
     """Revisa cada firma: si el documento cambió, quién firmó, cuándo y si la entidad emisora es de confianza.
 
@@ -125,7 +163,7 @@ def verify_pdf(data: bytes, trust_roots=None) -> list[dict]:
     except Exception:
         raise ValueError("No se pudo leer este PDF.") from None
     if not embedded:
-        raise ValueError("Este PDF no tiene firmas digitales.")
+        raise _no_signatures(reader, data)
     roots = system_roots() if trust_roots is None else list(trust_roots)
     now = datetime.now(timezone.utc)
     results = []

@@ -541,7 +541,11 @@ def verify():
         import signing
     except ImportError:
         abort(503, "Falta el componente de firma digital. Instala las dependencias con pip install -r requirements.txt.")
-    return jsonify(signatures=signing.verify_pdf(upload.read()))
+    try:
+        return jsonify(signatures=signing.verify_pdf(upload.read()))
+    except signing.NoSignatures as none:
+        # No es un error: se explica qué tiene el PDF en lugar de firmas digitales.
+        return jsonify(signatures=[], notice=dict(title=none.title, details=none.details))
 
 
 @app.post("/api/ai/catalog")

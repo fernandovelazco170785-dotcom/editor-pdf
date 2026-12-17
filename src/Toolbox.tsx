@@ -237,7 +237,8 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
     [patterns, setPatterns] = useState<string[]>([])
   const [password, setPassword] = useState(''),
     [repeat, setRepeat] = useState('')
-  const [checks, setChecks] = useState<SignatureCheck[]>()
+  const [checks, setChecks] = useState<SignatureCheck[]>(),
+    [notice, setNotice] = useState<{ title: string; details: string[] }>()
   const [archiveMode, setArchiveMode] = useState('text')
   const [photos, setPhotos] = useState<File[]>([]),
     [photoMode, setPhotoMode] = useState('color'),
@@ -332,9 +333,12 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
       if (action === 'verify') {
         if (!file) throw Error('Elige el PDF firmado.')
         setChecks(undefined)
+        setNotice(undefined)
         const form = new FormData()
         form.set('file', file)
-        setChecks((await (await api('verify', form)).json()).signatures)
+        const result = await (await api('verify', form)).json()
+        setNotice(result.notice)
+        setChecks(result.signatures)
         return
       }
       if (action === 'protect' && (!password || password !== repeat))
@@ -567,12 +571,21 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
                   onChange={(e) => {
                     setFile(e.target.files?.[0])
                     setChecks(undefined)
+                    setNotice(undefined)
                   }}
                 />
               </label>
             )}
             {action === 'verify' && checks && (
               <div className="signatureChecks">
+                {notice && (
+                  <div className="signatureCheck warn">
+                    <strong>{notice.title}</strong>
+                    {notice.details.map((line) => (
+                      <span key={line}>{line}</span>
+                    ))}
+                  </div>
+                )}
                 {checks.map((s, n) => {
                   const [title, tone] = verdict(s)
                   return (
@@ -604,10 +617,12 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
                     </div>
                   )
                 })}
-                <small>
-                  Pliego no consulta internet: no revisa si el certificado fue revocado. Para un trámite oficial,
-                  confirma también en Adobe Acrobat Reader.
-                </small>
+                {checks.length > 0 && (
+                  <small>
+                    Pliego no consulta internet: no revisa si el certificado fue revocado. Para un trámite oficial,
+                    confirma también en Adobe Acrobat Reader.
+                  </small>
+                )}
               </div>
             )}
             {action === 'photos' && (
