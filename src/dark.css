@@ -1,0 +1,848 @@
+/* Tema oscuro. Archivo generado por scripts/dark-theme.mjs: no editar a mano. */
+html.dark {
+  color-scheme: dark;
+}
+html.dark .sheetFrame,
+html.dark .thumb,
+html.dark .structSheet {
+  color-scheme: light;
+  color: #1c2639;
+}
+
+/* src/style.css */
+html.dark {
+  color: #bac6dd;
+  background: #14161a;
+  --blue: #235fee;
+  --line: #232833;
+  --muted: #7d879b;
+  --light: #0f192e;
+  --rail: 206px;
+  --info: 282px;
+  --ink: #bdc9e1;
+}
+html.dark button:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark select:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark input:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark textarea:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: inherit;
+  border: 0;
+  outline: none;
+  background: none;
+}
+html.dark button:hover:not(:disabled):not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #151e2b;
+  color: var(--ink);
+}
+html.dark button:focus-visible:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .pageLink:focus-visible:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  outline: 2px solid var(--blue);
+}
+html.dark button:active:not(:disabled):not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #132038;
+}
+html.dark button.primary:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: var(--blue);
+  color: #ffffff;
+}
+html.dark button.primary:hover:not(:disabled):not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #174ed3;
+  color: #ffffff;
+}
+html.dark button.outline:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border: 1px solid #252e3e;
+  background: #14161a;
+  box-shadow: 0 1px 2px #17254307;
+}
+html.dark button.danger:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark button.danger:hover:not(:disabled):not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #de737b;
+}
+html.dark button.danger:hover:not(:disabled):not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #2b0e0e;
+}
+html.dark button.selectedTool:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark button.selectedTool:hover:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark button[aria-pressed='true']:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark button[aria-pressed='true']:hover:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #648eec;
+  background: #101a30;
+}
+html.dark header:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark nav:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark footer:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #14161a;
+  border-bottom: 1px solid var(--line);
+}
+html.dark .brand:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #b8c7e4;
+}
+html.dark .separator:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #212836;
+}
+html.dark .filename > button svg:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #7d879a;
+}
+html.dark .dirty:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: var(--blue);
+}
+html.dark .export button.primary + .primary:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border-left: 1px solid #14161a4d;
+}
+html.dark .preview:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #94a1b7;
+}
+html.dark .menu:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #14161a;
+  border: 1px solid var(--line);
+  box-shadow: 0 7px 30px #192c4b21;
+}
+html.dark .menu hr:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border: none;
+  border-top: 1px solid var(--line);
+}
+html.dark .signatureItem img:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #151c27;
+}
+html.dark .signatureNote:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #788399;
+}
+html.dark nav:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #a3b0c5;
+}
+html.dark aside:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #14161a;
+}
+html.dark .pages:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border-right: 1px solid var(--line);
+}
+html.dark .sideTitle button:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #788599;
+}
+html.dark .badge:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #191e29;
+  color: #818da0;
+}
+html.dark .pageLink:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #8c99ae;
+}
+html.dark .pageLink:hover:not(:disabled):not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: none;
+}
+html.dark .current .pageLink:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: var(--blue);
+}
+html.dark .pageMore > button:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #798598;
+}
+html.dark .addPage:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border-top: 1px solid var(--line);
+}
+html.dark .addPage button:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #9baac3;
+}
+html.dark .center:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #19202d;
+}
+html.dark .raster .spin:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #294e9c;
+}
+html.dark .raster span:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #322011;
+  color: #e9a167;
+}
+html.dark .object.match:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #ffd35355;
+  outline: calc(1px * var(--inv)) solid #efbd36;
+}
+html.dark .object:hover:not(.selected):not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  outline: calc(1px * var(--inv)) dashed #6395f6;
+  background: #5689ff0b;
+}
+html.dark .paper .object.selected:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  outline: calc(1.6px * var(--inv)) solid #2668ff;
+}
+html.dark .mirror:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .object textarea:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border: none;
+  box-shadow: none;
+}
+html.dark .object textarea:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  caret-color: #5e8af3;
+}
+html.dark .object textarea:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *)::selection {
+  background: #4082ff3d;
+}
+html.dark .handle:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border: calc(1.7px * var(--inv)) solid #2464f6;
+  background: #14161a;
+}
+html.dark .dragShape:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #ffeb394d;
+}
+html.dark .mode-text .dragShape:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #3566f516;
+  outline: calc(1px * var(--inv)) dashed var(--blue);
+}
+html.dark .inspector:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border-left: 1px solid var(--line);
+}
+html.dark .inspector .sideTitle:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border-bottom: 1px solid var(--line);
+}
+html.dark section:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border-bottom: 1px solid var(--line);
+}
+html.dark .field:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .segments:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border: 1px solid #242d3a;
+  background: #14161a;
+}
+html.dark .field:focus-within:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .field:focus:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .findBar input:focus:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border-color: #83a8f7;
+  box-shadow: 0 0 0 2px #101a31;
+}
+html.dark .field > svg:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #858fa2;
+}
+html.dark .family > span:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #8892a5;
+}
+html.dark .number > span:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #7b8697;
+}
+html.dark .stepper button:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #8892a5;
+}
+html.dark .segments button:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #a3aec3;
+}
+html.dark .segments button[aria-pressed='true']:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: var(--blue);
+  background: #101c31;
+}
+html.dark .hex label:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  outline: 1px solid #10192912;
+}
+html.dark .palette button:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border: 1px solid #00000013;
+}
+html.dark .palette button:nth-child(3):not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border-color: #262e39;
+}
+html.dark .palette button.chosen:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  outline: 1.5px solid #3671f4;
+}
+html.dark .metrics > *:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #828da2;
+}
+html.dark .metrics .field:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: var(--ink);
+}
+html.dark .objectActions button:not(.danger):not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #8d9cb1;
+}
+html.dark .inlineAction:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: var(--blue);
+}
+html.dark .separate:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: var(--light);
+  color: #6290ef;
+}
+html.dark section small:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #d5b17b;
+}
+html.dark .warn:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #372b12;
+  color: #e6b26a;
+}
+html.dark .warn button:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: inherit;
+  text-decoration: underline;
+}
+html.dark .nothing > svg:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #859bcc;
+}
+html.dark .nothing p:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: var(--muted);
+}
+html.dark footer:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border-bottom: 0;
+  border-top: 1px solid var(--line);
+  color: #7c889d;
+}
+html.dark .pager input:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border: 1px solid var(--line);
+  color: #b1bdd4;
+}
+html.dark .local > svg:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #7ad7b8;
+}
+html.dark .findBar:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #14161a;
+  box-shadow: 0 5px 15px #1a2a4508;
+  border-bottom: 1px solid var(--line);
+}
+html.dark .findBar input:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border: 1px solid #212a36;
+}
+html.dark .shade:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #121e3752;
+}
+html.dark .dialog:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .busy > div:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .drop > div:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .toast:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #14161a;
+  box-shadow: 0 18px 80px #19244025;
+}
+html.dark .dialog p:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #909eb7;
+}
+html.dark .shortcuts:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #141f29;
+}
+html.dark .busy:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #111b2c9e;
+}
+html.dark .busy svg:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .drop svg:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: var(--blue);
+}
+html.dark .drop:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #155ae05c;
+}
+html.dark .toast:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #b2c3df;
+  color: #14161a;
+}
+@media (max-width: 1340px) {
+  html.dark {
+    --rail: 186px;
+    --info: 266px;
+  }
+}
+@media (max-width: 1120px) {
+  html.dark {
+    --rail: 162px;
+    --info: 252px;
+  }
+}
+@media (max-width: 860px) {
+  html.dark {
+    --rail: 190px;
+    --info: 264px;
+  }
+  html.dark .pages:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+  html.dark .inspector:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+    box-shadow: 0 0 18px #16223c1e;
+  }
+}
+@media (max-width: 620px) {
+  html.dark nav:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+    border-top: none;
+  }
+  html.dark .tools:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+    border-top: 1px solid var(--line);
+  }
+}
+html.dark .imageTip:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #7e92ad;
+}
+
+/* src/studio.css */
+html.dark .aiLaunch:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .aiLaunch:hover:not(:disabled):not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .aiLaunch[aria-pressed='true']:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #140f2d;
+  color: #917bd6;
+  border: 1px solid #4118e7;
+}
+html.dark .aiLaunch[aria-pressed='true']:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .aiLaunch:hover:not(:disabled):not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #191134;
+  border-color: #3a15ea;
+}
+html.dark .toolsLaunch:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #81a3d0;
+}
+html.dark .assistant:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border-left: 1px solid var(--line);
+  --purple: #5936c4;
+  --pale: #150f2c;
+  --softer: #0f1428;
+}
+html.dark .assistant .sideTitle > svg:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: var(--purple);
+}
+html.dark .aiConnection:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border-bottom: 1px solid var(--line);
+}
+html.dark .modelTrigger:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #121a27;
+  border: 1px solid #202734;
+}
+html.dark .isLocal:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .isCloud:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #15402d;
+  color: #69e8c7;
+}
+html.dark .isCloud:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #3e2f15;
+  color: #f7b759;
+}
+html.dark .actionTiles button:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #14161a;
+  border: 1px solid #202937;
+  color: #9aabc5;
+}
+html.dark .actionTiles button svg:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #70839d;
+}
+html.dark .actionTiles button[aria-pressed='true']:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .actionTiles button:hover:not(:disabled):not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: var(--pale);
+  border-color: #370af5;
+  color: #9076db;
+}
+html.dark .actionTiles button[aria-pressed='true'] svg:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #8f77d9;
+}
+html.dark .aiSource:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border-top: 1px solid var(--line);
+}
+html.dark .assistant label:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .toolBody label:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #92a0b9;
+}
+html.dark .assistant input:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .assistant select:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .toolBody .field:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border: 1px solid #212b3e;
+  background: #14161a;
+  color: #b6c3d9;
+}
+html.dark .assistant input:focus:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .assistant select:focus:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .assistant textarea:focus:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  outline: 1px solid #3813ec;
+}
+html.dark .assistant small:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .toolBody small:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #77869e;
+}
+html.dark .assistant .caution:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #e9a967;
+}
+html.dark .assistant .reviewSource:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #7c8fa8;
+}
+html.dark .assistant .excerpt:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .questionBubble:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #111929;
+}
+html.dark .assistant pre:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #0e172a;
+}
+html.dark .aiCompose:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #14161a;
+}
+html.dark .aiCompose > div:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border: 1px solid #2a354f;
+  box-shadow: 0 2px 6px #1723400b;
+}
+html.dark .aiCompose > div:focus-within:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border-color: #9782f8;
+  box-shadow: 0 0 0 2px #140f2d;
+}
+html.dark .aiCompose textarea:focus:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  outline: none;
+}
+html.dark .aiCompose textarea:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *)::placeholder {
+  color: #6b7991;
+}
+html.dark .assistant button.primary:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: var(--purple);
+  color: #ffffff;
+}
+html.dark .assistant button.primary:hover:not(:disabled):not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #6c4ecd;
+}
+html.dark .privacyNote:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .remoteCheck p:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .aiBusy p:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .aiHistory p:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #7f8fa7;
+}
+html.dark .privacyNote:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #12192b;
+}
+html.dark .remoteCheck h3:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #eab267;
+}
+html.dark .aiHistory button:has(strong):not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .aiAnswer .hit:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border: 1px solid var(--line);
+}
+html.dark .aiHistory strong:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .hit strong:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: var(--purple);
+}
+html.dark .aiHistory button span:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .hit span:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #9eaec7;
+}
+html.dark .aiBusy > .spin:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: var(--purple);
+}
+html.dark .aiAnswer .inlineAction:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: var(--purple);
+}
+html.dark .aiAnswer textarea:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border: 1px solid var(--line);
+}
+html.dark .aiAnswer details:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #7d8ea7;
+}
+html.dark .assistant .fitProposal input[type='checkbox']:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  accent-color: var(--purple);
+}
+html.dark .aiAnswer .refLink:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .sourceList button:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: var(--pale);
+  color: var(--purple);
+}
+html.dark .sourceList:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #7b889f;
+}
+html.dark .answerActions button:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #8ba1c6;
+  border: 1px solid var(--line);
+}
+html.dark .error2:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #d77a80;
+  background: #2c110f;
+  border: 1px solid #d52a31;
+}
+html.dark .toolbox:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #14161a;
+  box-shadow: 0 22px 60px #1327472b;
+}
+html.dark .toolbox .dialogTitle > svg:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: var(--blue);
+}
+html.dark .toolbox p:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #7d8ca1;
+}
+html.dark .toolsLaunch[aria-expanded='true']:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #6590eb;
+  background: #101b30;
+}
+html.dark .documentBar:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #0d1427;
+  border-bottom: 1px solid var(--line);
+  box-shadow: inset 0 1px 0 #142137;
+}
+html.dark .documentBar button:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #8ea3c3;
+}
+html.dark .documentBar button:hover:not(:disabled):not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #111d33;
+  color: #6592eb;
+}
+html.dark .documentBar button svg:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #6a92e6;
+}
+html.dark .documentBar .stampAction svg:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #9780d1;
+}
+html.dark .documentBar .fileAction svg:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #61efdf;
+}
+html.dark .documentBar .readAction svg:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #8aa1c7;
+}
+html.dark .documentBar button.groupStart:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  box-shadow: -6px 0 0 -5px #1d2d4c;
+}
+html.dark .swatch.yellow:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *)::before {
+  background: #ffdb1a;
+}
+html.dark .swatch.green:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *)::before {
+  background: #8ce673;
+}
+html.dark .swatch.pink:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *)::before {
+  background: #632142;
+}
+html.dark .swatch.blue:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *)::before {
+  background: #244c6c;
+}
+html.dark .signatureCheck:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border-left: 4px solid;
+  color: #9fadc9;
+  background: #0e172a;
+}
+html.dark .signatureCheck.good:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border-color: #1f9d6b;
+}
+html.dark .signatureCheck.good strong:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #69e8b6;
+}
+html.dark .signatureCheck.warn:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border-color: #d08a1c;
+}
+html.dark .signatureCheck.warn strong:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #f1b860;
+}
+html.dark .signatureCheck.bad:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border-color: #d2463c;
+}
+html.dark .signatureCheck.bad strong:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #de7873;
+}
+html.dark .toolNote svg:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #69e8d3;
+}
+@media (min-width: 621px) and (max-width: 920px) {
+  html.dark .documentBar button.groupStart:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+    box-shadow: none;
+  }
+}
+@media (max-width: 620px) {
+  html.dark .documentBar button.groupStart:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+    box-shadow: none;
+  }
+}
+html.dark .toolSuccess:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .docStrip:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .toolBody .pickPdf:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #77879f;
+}
+html.dark .docStrip:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .toolSuccess:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #10172b;
+}
+html.dark .docStrip strong:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #8ba0c5;
+}
+html.dark .toolSuccess:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #6ee3c3;
+  background: #123727;
+}
+html.dark .toolBody .pickPdf:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border: 1px dashed #436ebc;
+  background: #0e1629;
+  color: #6d95e4;
+}
+html.dark .legend > span:first-child:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .diffBlock .removed:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #2c0f11;
+  color: #d97883;
+}
+html.dark .legend > span:last-child:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .diffBlock .added:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #133a2b;
+  color: #90ead4;
+}
+html.dark .diffBlock button:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: var(--blue);
+}
+@media (max-width: 860px) {
+  html.dark .assistant:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+    box-shadow: -4px 0 20px #16223c15;
+  }
+}
+
+/* src/structure.css */
+html.dark .tools .structureLaunch:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #678fea;
+}
+html.dark .structureShade:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #13223f66;
+}
+html.dark .structure:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #14161a;
+  box-shadow: 0 20px 70px #12223942;
+  outline: none;
+}
+html.dark .structHead:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border-bottom: 1px solid var(--line);
+}
+html.dark .structHead strong svg:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: var(--blue);
+}
+html.dark .structHead > button:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #7f8ca6;
+}
+html.dark .structTabs:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #151d2c;
+}
+html.dark .structTabs button:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #8b99b3;
+}
+html.dark .structTabs button[aria-pressed='true']:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #14161a;
+  box-shadow: 0 1px 5px #2433521c;
+  color: #648eed;
+}
+html.dark .structView:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #192231;
+  border-right: 1px solid var(--line);
+}
+html.dark .structNav:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #0d1628;
+  color: #93a2ba;
+  border-bottom: 1px solid #202a3b;
+}
+html.dark .structure .hotspot:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border: 1px solid #3974fc66;
+  background: #5a8dff0d;
+}
+html.dark .structure .hotspot:hover:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .structure .hotspot.active:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #5683fa21;
+  outline: 1.5px solid #2260ef;
+  border-color: #2260ef;
+}
+html.dark .structure .hotspot b:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #245ee6;
+  color: #ffffff;
+  box-shadow: 0 0 0 1px #14161a;
+}
+html.dark .drawBox:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border: 1.5px dashed #195bf4;
+  background: #205ff426;
+}
+html.dark .drawHint:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #9fb5de;
+  color: #14161a;
+}
+html.dark .structPane:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #14161a;
+}
+html.dark .structure h3 span:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #7193e0;
+  background: #10192f;
+}
+html.dark .structure p:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .structure small:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #808fa5;
+}
+html.dark .structBody button.outline[aria-pressed='true']:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border-color: #0052ff;
+  background: #0f1b2e;
+  color: #6c99e5;
+}
+html.dark .structBody input:not([type='range'], [type='radio'], [type='checkbox']):not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .structBody select:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .structBody textarea:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #14161a;
+  border: 1px solid #223044;
+  color: #a8b9d6;
+}
+html.dark .structBody :is(input, select, textarea):focus:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border-color: #4376ed !important;
+  box-shadow: 0 0 0 2px #3970ef23;
+}
+html.dark .structSave:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  box-shadow: 0 -4px 14px #17275308;
+  border-top: 1px solid var(--line);
+}
+html.dark .structSave div[role='alert']:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .structure .noteAmber:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #332711;
+  color: #f6af5b;
+}
+html.dark .structEmpty > svg:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: var(--blue);
+}
+html.dark .flowOrders:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border: 1px solid var(--line);
+}
+html.dark .flowOrders > div:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .pickRow:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #8090ab;
+}
+html.dark .flowOrders > div + div:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border-top: 1px solid #191f2b;
+}
+html.dark .flowOrders .picked:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .flowOrders .picked button:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #0f182d;
+  color: #618bef;
+}
+html.dark .flowOrders > div .pickRow:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #a3b7d3;
+}
+html.dark .pickRow b:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #0f182d;
+  color: #6e92e3;
+}
+html.dark .chain button:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #0f182d;
+  color: #7093e1;
+}
+html.dark .sizeFlow input:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .tick input:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  accent-color: var(--blue);
+}
+html.dark .gridScroll:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border: 1px solid #212e41;
+}
+html.dark .gridData th:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .gridData td:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border: 1px solid var(--line);
+}
+html.dark .gridData th:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #687894;
+  background: #111b2c;
+}
+html.dark .structBody .gridData td input:not([type]):not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border: 0;
+  background: transparent;
+}
+html.dark .gridData tr:first-child td:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #111b2c;
+}
+html.dark .gridData td.modified:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #143b2c;
+}
+html.dark .gridData td.chosen:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  outline: 2px solid var(--blue);
+}
+html.dark .gridData td input:read-only:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #727c91 !important;
+  background: #20242b !important;
+}
+html.dark .manualGrid:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border-top: 1px solid var(--line);
+}
+html.dark .manualGrid label:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .selectedCell label:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .formEntry > label:first-child:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #91a1ba;
+}
+html.dark .formEntry.current > label:first-child:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: var(--blue);
+}
+html.dark .formEntry em:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #101b30;
+  color: #7d8eaa;
+}
+html.dark .newField:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #0d1628;
+  border: 1px solid #326acd;
+}
+html.dark .structConfirm:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #1a2f4c4d;
+}
+html.dark .structConfirm > div:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #14161a;
+}
+@media (max-width: 780px) {
+  html.dark .structView:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+    border-bottom: 1px solid #222c3d;
+  }
+}

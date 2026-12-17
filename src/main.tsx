@@ -46,6 +46,8 @@ import {
   FileText,
   Sheet as SheetIcon,
   FileType,
+  Moon,
+  Sun,
 } from 'lucide-react'
 import '@fontsource-variable/inter'
 import './style.css'
@@ -55,6 +57,8 @@ import { Toolbox, ToolBar, type Action } from './Toolbox'
 import { readingOrder } from './structureModel'
 import { Structure } from './Structure'
 import './structure.css'
+import './dark.css'
+import { applyTheme, saveTheme, savedTheme, systemPrefersDark, type Theme } from './theme'
 import { responsePages, replacedText, type Target } from './assistantText'
 import logo from './mark.svg'
 import { Canvas, Thumb } from './Canvas'
@@ -151,6 +155,9 @@ function App() {
   )
   const [left, setLeft] = useState(innerWidth > 860),
     [right, setRight] = useState(innerWidth > 860)
+  const [theme, setTheme] = useState<Theme>(() =>
+    document.documentElement.classList.contains('dark') ? 'dark' : 'light',
+  )
   const [menu, setMenu] = useState(''),
     [modal, setModal] = useState<Modal>()
   const [busy, setBusy] = useState('Abriendo documento…'),
@@ -1304,6 +1311,19 @@ function App() {
             </div>
             <div className="grow" />
             <button
+              className="themeToggle"
+              title={theme === 'dark' ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'}
+              aria-label={theme === 'dark' ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'}
+              onClick={() => {
+                const next: Theme = theme === 'dark' ? 'light' : 'dark'
+                applyTheme(document.documentElement, next)
+                saveTheme(storage(), next)
+                setTheme(next)
+              }}
+            >
+              {theme === 'dark' ? <Sun /> : <Moon />}
+            </button>
+            <button
               className="aiLaunch"
               aria-pressed={studio}
               title="Asistente IA"
@@ -2210,4 +2230,12 @@ function App() {
     </div>
   )
 }
+function storage() {
+  try {
+    return localStorage
+  } catch {
+    return undefined
+  }
+}
+applyTheme(document.documentElement, savedTheme(storage(), systemPrefersDark()))
 createRoot(document.getElementById('root')!).render(<App />)

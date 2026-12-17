@@ -12,6 +12,10 @@ La barra de herramientas aparece bajo las opciones de edición. Pulsa **Herramie
 
 Escanea o fotografía tu firma o el sello sobre papel blanco y guárdalo como PNG o JPG. Pulsa **Firma → Agregar firma o sello…** y elige el archivo. Pliego quita el fondo claro, guarda la imagen en este navegador y la coloca en la página. La próxima vez solo tendrás que pulsar **Firma** y elegirla de la lista. Puedes moverla y cambiar su tamaño como cualquier imagen. La **×** junto a cada firma la borra del navegador. Se guardan hasta 8 y nunca salen de tu equipo. Es una firma visible, no una firma digital con certificado.
 
+## Tema oscuro
+
+El botón de la luna, arriba a la derecha, cambia la interfaz a colores oscuros; el sol la devuelve al tema claro. Las páginas del PDF y las miniaturas se siguen viendo blancas, tal como se imprimen. Pliego recuerda tu elección en este navegador. Si nunca la cambiaste, sigue el tema de Windows.
+
 ## Mover, redimensionar o borrar una imagen del PDF
 
 1. Abre un PDF y haz clic en una foto o un logotipo. Si queda detrás del texto, pulsa **Esc** y elige la imagen en **Propiedades**.
@@ -219,6 +223,8 @@ node tests/guardar.mjs
 ```
 
 La prueba del asistente usa Ollama con `qwen3.5:2b`, un modelo local de búsqueda y una entrada de Ollama Cloud. Las solicitudes externas se bloquean durante esta prueba. Para una verificación independiente de cuatro copias exportadas y del taller de arquitectura, ejecuta `python tests/verificar.py --taller` con pypdf y Poppler disponibles. Los archivos de prueba y las capturas se generan en `tmp/qa-*`.
+
+Los colores del tema oscuro están en `src/dark.css`, que se genera desde las otras hojas de estilo. Si cambias un color, vuelve a generarlo con `node scripts/dark-theme.mjs`; `npm.cmd run test:archivos` avisa si quedó desactualizado.
 
 Para reconstruir el ejecutable, cierra las instancias de Pliego 3.2.1, actualiza la interfaz con `npm.cmd run build` y ejecuta `.\.venv\Scripts\python.exe build.py`. Las dos muestras ya están incluidas. Puedes regenerarlas con `demo.py` y `demo_estructura.py` con ReportLab, PyMuPDF, Pillow y las fuentes de Windows.
 

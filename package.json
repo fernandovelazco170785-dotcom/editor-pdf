@@ -6,7 +6,7 @@
   "scripts": {
     "build": "tsc --noEmit && vite build --outDir web",
     "test": "node tests/editor.mjs",
-    "test:archivos": "node --test tests/archivos.test.mjs tests/firmas.test.mjs tests/recuperacion.test.mjs"
+    "test:archivos": "node --test tests/archivos.test.mjs tests/firmas.test.mjs tests/recuperacion.test.mjs tests/tema.test.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.2.8",
