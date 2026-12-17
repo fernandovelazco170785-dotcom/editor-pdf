@@ -89,7 +89,7 @@ const tools = [
   [
     'sign',
     'Firma digital',
-    'Firma el PDF con tu certificado digital (.p12 o .pfx). Haz esto al final: cualquier cambio posterior invalida la firma.',
+    'Firma este PDF, o varios a la vez, con tu certificado digital (.p12 o .pfx). Haz esto al final: cualquier cambio posterior invalida la firma.',
     BadgeCheck,
     'firmado',
   ],
@@ -256,7 +256,10 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
     [reason, setReason] = useState(''),
     [place, setPlace] = useState('')
   const [visibleSign, setVisibleSign] = useState(true),
-    [signPage, setSignPage] = useState(String(pages.length))
+    [signPage, setSignPage] = useState(String(pages.length)),
+    [signScope, setSignScope] = useState<'this' | 'many'>('this'),
+    [signFiles, setSignFiles] = useState<File[]>([]),
+    [signWhere, setSignWhere] = useState('last')
   const [terms, setTerms] = useState(''),
     [patterns, setPatterns] = useState<string[]>([])
   const [password, setPassword] = useState(''),
@@ -317,6 +320,7 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
     setCertificatePassword('')
     if (!certificate) throw Error('Elige tu certificado .p12 o .pfx.')
     if (!secret) throw Error('Escribe la contraseña del certificado.')
+    if (signScope === 'many') return signMany(certificate, secret)
     if (visibleSign && (!Number.isInteger(+signPage) || +signPage < 1 || +signPage > pages.length))
       throw Error('Indica una página del 1 al ' + pages.length + ' para el recuadro de la firma.')
     const fileName = doc.name.replace(/\.pdf$/i, '') + ' - firmado.pdf'
@@ -338,6 +342,25 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
       save(signed, fileName)
       setDone('PDF firmado preparado para descargar · ' + fileName)
     }
+  }
+  async function signMany(certificate: File, secret: string) {
+    if (!signFiles.length) throw Error('Elige los PDF que quieres firmar.')
+    if (signFiles.length > 40) throw Error('Puedes firmar hasta 40 PDF a la vez.')
+    const zipName = 'PDF firmados.zip'
+    const data = new FormData()
+    for (const f of signFiles) data.append('file', f)
+    data.set('certificate', certificate)
+    data.set('password', secret)
+    data.set('options', JSON.stringify({ visible: visibleSign, page: signWhere, reason, location: place }))
+    const res = await api('sign-batch', data)
+    const signed = Number(res.headers.get('X-Signed')),
+      failed = Number(res.headers.get('X-Failed'))
+    save(await res.blob(), zipName)
+    setDone(
+      (signed === 1 ? '1 PDF firmado' : signed + ' PDF firmados') +
+        ' en el ZIP para descargar' +
+        (failed ? '. ' + failed + ' no se pudo firmar; el motivo está en «No firmados.txt» dentro del ZIP.' : ''),
+    )
   }
   async function run(apply = true) {
     if (busy) return
@@ -752,6 +775,31 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
             )}
             {action === 'sign' && (
               <>
+                <div className="segments" role="group" aria-label="Qué firmar">
+                  <button aria-pressed={signScope === 'this'} onClick={() => setSignScope('this')}>
+                    Este documento
+                  </button>
+                  <button aria-pressed={signScope === 'many'} onClick={() => setSignScope('many')}>
+                    Varios PDF
+                  </button>
+                </div>
+                {signScope === 'many' && (
+                  <label className="pickPdf">
+                    <FileText />
+                    {signFiles.length
+                      ? signFiles.length === 1
+                        ? signFiles[0].name
+                        : signFiles.length + ' PDF elegidos'
+                      : 'Elegir los PDF a firmar'}
+                    <input
+                      aria-label="PDF a firmar"
+                      type="file"
+                      accept="application/pdf,.pdf"
+                      multiple
+                      onChange={(e) => setSignFiles([...(e.target.files || [])])}
+                    />
+                  </label>
+                )}
                 <label className="pickPdf">
                   <KeyRound />
                   {certificate?.name || 'Elegir certificado (.p12 o .pfx)'}
@@ -801,7 +849,17 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
                   <input type="checkbox" checked={visibleSign} onChange={(e) => setVisibleSign(e.target.checked)} />
                   Mostrar un recuadro con la firma
                 </label>
-                {visibleSign && (
+                {visibleSign && signScope === 'many' && (
+                  <div className="segments" role="group" aria-label="Página del recuadro">
+                    <button aria-pressed={signWhere === 'first'} onClick={() => setSignWhere('first')}>
+                      Primera página
+                    </button>
+                    <button aria-pressed={signWhere === 'last'} onClick={() => setSignWhere('last')}>
+                      Última página
+                    </button>
+                  </div>
+                )}
+                {visibleSign && signScope === 'this' && (
                   <label>
                     En la página
                     <input
@@ -817,8 +875,10 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
                 )}
                 <small>
                   El certificado y su contraseña solo los usa Pliego en tu PC para esta firma. No se guardan, no se
-                  envían a internet y la contraseña se borra del formulario al firmar. El PDF firmado se guarda
-                  aparte; el documento que editas no cambia.
+                  envían a internet y la contraseña se borra del formulario al firmar.{' '}
+                  {signScope === 'many'
+                    ? 'La contraseña se pide una sola vez para todos. Los PDF firmados se guardan juntos en un ZIP y tus archivos no cambian; si alguno no se puede firmar, el ZIP explica por qué.'
+                    : 'El PDF firmado se guarda aparte; el documento que editas no cambia.'}
                 </small>
               </>
             )}

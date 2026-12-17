@@ -504,21 +504,7 @@ def sign():
         data = export_pdf(session, specs)
         box = page = None
         if options.get("visible"):
-            page = options.get("page")
-            with fitz.open("pdf", data) as doc:
-                if type(page) is not int or not 1 <= page <= len(doc):
-                    abort(422, f"Indica una página del 1 al {len(doc)}.")
-                target = doc[page - 1]
-                if target.rotation:
-                    abort(422, "La página elegida está girada. Elige otra o firma sin recuadro visible.")
-                w, h = target.rect.width, target.rect.height
-                visible = fitz.Rect(w - 36 - 210, h - 36 - 64, w - 36, h - 36)
-                if visible.x0 < 0 or visible.y0 < 0:
-                    abort(422, "La página es demasiado pequeña para un recuadro de firma.")
-                # Del sistema de PyMuPDF (arriba a la izquierda) al del PDF (abajo a la izquierda, con /CropBox).
-                pdf_box = visible * ~target.transformation_matrix
-                box = (pdf_box.x0, pdf_box.y0, pdf_box.x1, pdf_box.y1)
-                page -= 1
+            page, box = signing.corner_box(data, options.get("page") if type(options.get("page")) is int else 0)
     try:
         result = signing.sign_pdf(data, pfx, request.form.get("password", ""),
                                   reason=options.get("reason", ""), location=options.get("location", ""),
@@ -529,6 +515,32 @@ def sign():
         # Sin detalles: el error no debe arrastrar datos del certificado.
         raise ValueError("No se pudo firmar este PDF con ese certificado.") from None
     return Response(result, mimetype="application/pdf")
+
+
+@app.post("/api/sign-batch")
+def sign_batch():
+    """Firma varios PDF de la carpeta del usuario con el mismo certificado. Nada se guarda en el servidor."""
+    options = json.loads(request.form.get("options") or "{}")
+    certificate = request.files.get("certificate")
+    if certificate is None:
+        abort(422, "Elige tu certificado .p12 o .pfx.")
+    try:
+        import signing
+    except ImportError:
+        abort(503, "Falta el componente de firma digital. Instala las dependencias con pip install -r requirements.txt.")
+    uploads = request.files.getlist("file")
+    if len(uploads) > signing.MAX_BATCH:
+        abort(422, f"Puedes firmar hasta {signing.MAX_BATCH} PDF a la vez.")
+    files = [(upload.filename or "documento.pdf", upload.read()) for upload in uploads]
+    archive, signed, failed = signing.sign_batch(
+        files, certificate.read(signing.MAX_CERTIFICATE + 1), request.form.get("password", ""),
+        reason=str(options.get("reason", "")), location=str(options.get("location", "")),
+        visible=bool(options.get("visible")), page=options.get("page", "last"))
+    if not signed:
+        name, why = failed[0]
+        abort(422, f"No se firmó ningún PDF. {name}: {why}"[:280])
+    return Response(archive, mimetype="application/zip",
+                    headers={"X-Signed": str(signed), "X-Failed": str(len(failed))})
 
 
 @app.post("/api/verify")

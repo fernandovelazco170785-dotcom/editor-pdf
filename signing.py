@@ -7,7 +7,9 @@ La firma no consulta servidores de sellado de tiempo ni de revocación.
 
 from datetime import datetime, timezone
 from io import BytesIO
+from pathlib import PurePath
 import secrets
+import zipfile
 
 from cryptography.hazmat.primitives.serialization import pkcs12
 from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
@@ -15,6 +17,7 @@ from pyhanko.sign import fields, signers
 from pyhanko.stamp import TextStampStyle
 
 MAX_CERTIFICATE = 1024 * 1024
+MAX_BATCH = 40
 
 
 def _certificate(pfx: bytes, password: str):
@@ -75,6 +78,83 @@ def sign_pdf(data: bytes, pfx: bytes, password: str, *, reason: str = "", locati
     out = BytesIO()
     signers.PdfSigner(meta, signer=signer, stamp_style=style, new_field_spec=spec).sign_pdf(writer, output=out)
     return out.getvalue()
+
+
+def corner_box(data: bytes, page_number: int):
+    """Recuadro visible de la firma en la esquina inferior derecha de la página indicada (desde 1; -1 es la última).
+
+    Devuelve el índice de la página y el recuadro en puntos del PDF (origen abajo a la izquierda).
+    """
+    import pymupdf as fitz
+
+    with fitz.open("pdf", data) as doc:
+        if doc.needs_pass:
+            raise ValueError("Quita la contraseña del PDF antes de firmarlo.")
+        number = len(doc) if page_number == -1 else page_number
+        if type(number) is not int or not 1 <= number <= len(doc):
+            raise ValueError(f"Indica una página del 1 al {len(doc)}.")
+        target = doc[number - 1]
+        if target.rotation:
+            raise ValueError("La página elegida está girada. Elige otra o firma sin recuadro visible.")
+        w, h = target.rect.width, target.rect.height
+        visible = fitz.Rect(w - 36 - 210, h - 36 - 64, w - 36, h - 36)
+        if visible.x0 < 0 or visible.y0 < 0:
+            raise ValueError("La página es demasiado pequeña para un recuadro de firma.")
+        # Del sistema de PyMuPDF (arriba a la izquierda) al del PDF (abajo a la izquierda, con /CropBox).
+        box = visible * ~target.transformation_matrix
+        return number - 1, (box.x0, box.y0, box.x1, box.y1)
+
+
+def _signed_name(name: str, taken: set[str]) -> str:
+    stem = PurePath(name.replace("\\", "/")).name
+    stem = stem[:-4] if stem.lower().endswith(".pdf") else stem
+    stem = "".join(c for c in stem if c.isprintable() and c not in '<>:"/\\|?*').strip(" .") or "documento"
+    stem = stem[:120]
+    candidate, n = stem + " - firmado.pdf", 2
+    while candidate.lower() in taken:
+        candidate, n = f"{stem} ({n}) - firmado.pdf", n + 1
+    taken.add(candidate.lower())
+    return candidate
+
+
+def sign_batch(files: list[tuple[str, bytes]], pfx: bytes, password: str, *, reason: str = "",
+               location: str = "", visible: bool = False, page: str = "last"):
+    """Firma varios PDF con el mismo certificado y los devuelve en un ZIP.
+
+    Devuelve (zip, firmados, fallidos), donde fallidos es una lista de (nombre, motivo).
+    Un PDF que no se puede firmar no detiene a los demás; su motivo va en «No firmados.txt».
+    """
+    if not files:
+        raise ValueError("Elige uno o más PDF para firmar.")
+    if len(files) > MAX_BATCH:
+        raise ValueError(f"Puedes firmar hasta {MAX_BATCH} PDF a la vez.")
+    if page not in ("first", "last"):
+        raise ValueError("Elige la primera o la última página para el recuadro.")
+    if not isinstance(password, str) or len(password) > 200:
+        raise ValueError("Contraseña del certificado incorrecta.")
+    # El certificado se revisa una sola vez: si la clave está mal, no se intenta ningún PDF.
+    _certificate(pfx, password)
+    out, taken, signed, failed = BytesIO(), set(), 0, []
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as archive:
+        for name, data in files:
+            try:
+                where = box = None
+                if visible:
+                    where, box = corner_box(data, 1 if page == "first" else -1)
+                result = sign_pdf(data, pfx, password, reason=reason, location=location, page=where, box=box)
+            except ValueError as exc:
+                failed.append((name, str(exc)[:200]))
+                continue
+            except Exception:
+                # Sin detalles: el error no debe arrastrar datos del certificado.
+                failed.append((name, "No se pudo abrir o firmar este PDF."))
+                continue
+            archive.writestr(_signed_name(name, taken), result)
+            signed += 1
+        if failed:
+            lines = ["Estos PDF no se firmaron:", ""] + [f"- {n}: {why}" for n, why in failed]
+            archive.writestr("No firmados.txt", "\ufeff" + "\r\n".join(lines) + "\r\n")
+    return out.getvalue(), signed, failed
 
 
 _ROOTS = None

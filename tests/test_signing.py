@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 import io
 import json
 import unittest
+import zipfile
 
 import pymupdf as fitz
 
@@ -237,6 +238,57 @@ class TestSigningAPI(unittest.TestCase):
         self.assertIn("no tiene firmas", unsigned["notice"]["title"])
         self.assertTrue(unsigned["notice"]["details"])
         self.call("verify", 422, data={})
+
+    def batch(self, files, pfx, password, options, status=200):
+        form = dict(password=password, options=json.dumps(options),
+                    file=[(io.BytesIO(data), name) for name, data in files])
+        if pfx is not None:
+            form["certificate"] = (io.BytesIO(pfx), "firma.pfx")
+        return self.call("sign-batch", status, data=form)
+
+    def test_signs_several_pdfs_and_explains_the_ones_left_out(self):
+        pfx, cert = certificate()
+        files = [("Acta 1.pdf", document(1)), ("Acta 2.pdf", document(3)), ("Acta 1.pdf", document(2)),
+                 ("Protegido.pdf", document(encrypted=True)), ("roto.pdf", b"no es un pdf")]
+        res = self.batch(files, pfx, "clave-2026", dict(visible=True, page="last", reason="Conformidad"))
+        self.assertEqual(res.mimetype, "application/zip")
+        self.assertEqual((res.headers["X-Signed"], res.headers["X-Failed"]), ("3", "2"))
+        with zipfile.ZipFile(io.BytesIO(res.data)) as archive:
+            names = archive.namelist()
+            self.assertEqual(names, ["Acta 1 - firmado.pdf", "Acta 2 - firmado.pdf", "Acta 1 (2) - firmado.pdf",
+                                     "No firmados.txt"])
+            report = archive.read("No firmados.txt").decode("utf-8-sig")
+            self.assertIn("Protegido.pdf: Quita la contraseña", report)
+            self.assertIn("roto.pdf", report)
+            signed = archive.read("Acta 2 - firmado.pdf")
+        embedded, status = validate(signed, cert)
+        self.assertTrue(status.valid and status.intact)
+        with fitz.open("pdf", signed) as doc:
+            # El recuadro va en la última página.
+            self.assertTrue(list(doc[2].widgets()))
+            self.assertFalse(list(doc[0].widgets()) + list(doc[1].widgets()))
+
+    def test_batch_without_box_and_first_page(self):
+        pfx, cert = certificate()
+        res = self.batch([("a.pdf", document(2))], pfx, "clave-2026", dict(visible=True, page="first"))
+        with zipfile.ZipFile(io.BytesIO(res.data)) as archive:
+            self.assertEqual(archive.namelist(), ["a - firmado.pdf"])
+            with fitz.open("pdf", archive.read("a - firmado.pdf")) as doc:
+                self.assertTrue(list(doc[0].widgets()))
+        res = self.batch([("b.pdf", document(2))], pfx, "clave-2026", {})
+        with zipfile.ZipFile(io.BytesIO(res.data)) as archive:
+            self.assertTrue(validate(archive.read("b - firmado.pdf"), cert)[1].valid)
+
+    def test_batch_refusals(self):
+        pfx, _ = certificate()
+        one = [("a.pdf", document())]
+        self.batch(one, None, "clave-2026", {}, 422)
+        self.assertIn("Revisa la contraseña", self.batch(one, pfx, "mala", {}, 422).get_json()["error"])
+        self.batch([], pfx, "clave-2026", {}, 422)
+        self.batch([("a.pdf", document())] * 41, pfx, "clave-2026", {}, 422)
+        self.assertIn("No se firmó ningún PDF",
+                      self.batch([("x.pdf", b"nada")], pfx, "clave-2026", {}, 422).get_json()["error"])
+        self.batch(one, pfx, "clave-2026", dict(visible=True, page="middle"), 422)
 
     def test_refusals(self):
         pfx, _ = certificate()
