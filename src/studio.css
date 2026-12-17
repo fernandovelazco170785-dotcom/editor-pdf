@@ -789,6 +789,27 @@
   padding: 6px 9px;
 }
 .legend > span:first-child,
+.diffBlock .compareViews {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 6px 0;
+  padding: 0;
+}
+.compareViews figure {
+  margin: 0;
+  text-align: center;
+}
+.compareViews img {
+  width: 100%;
+  border: 1px solid #dfe5ee;
+  border-radius: 6px;
+  background: #fff;
+}
+.compareViews figcaption {
+  font-size: 12px;
+  color: #5b6778;
+}
 .diffBlock .removed {
   background: #fff0f1;
   color: #a62f3d;

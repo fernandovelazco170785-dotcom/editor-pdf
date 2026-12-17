@@ -101,7 +101,13 @@ const tools = [
     Archive,
     'PDF-A',
   ],
-  ['compare', 'Comparar versiones', 'Revisa las diferencias de texto por página.', FileDiff, 'Comparación'],
+  [
+    'compare',
+    'Comparar versiones',
+    'Revisa qué cambió en cada página: el texto y lo que se ve distinto, como firmas, sellos o imágenes.',
+    FileDiff,
+    'Comparación',
+  ],
   [
     'verify',
     'Verificar firmas',
@@ -193,7 +199,14 @@ const later = {
 type Diff = {
   total: number
   truncated: boolean
-  pages: { number: number; added: string[]; removed: string[] }[]
+  pages: {
+    number: number
+    added: string[]
+    removed: string[]
+    zones: number[][]
+    before?: string
+    after?: string
+  }[]
 }
 export function ToolBar({ pick }: { pick: (action: Action) => void }) {
   return (
@@ -313,6 +326,9 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
           '[p. ' +
           p.number +
           ']\n' +
+          (p.zones.length
+            ? '(se ve distinta en ' + (p.zones.length === 1 ? '1 zona' : p.zones.length + ' zonas') + ')\n'
+            : '') +
           p.removed.map((s) => '− ' + s).join('\n') +
           '\n' +
           p.added.map((s) => '+ ' + s).join('\n'),
@@ -552,7 +568,7 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
               <strong>
                 {diff.total} {diff.total === 1 ? 'página con cambios' : 'páginas con cambios'}
               </strong>{' '}
-              · Comparación de texto por líneas
+              · Texto y aspecto de cada página
             </p>
             <div className="legend">
               <span>− {doc.name}</span>
@@ -581,11 +597,34 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
                     + {s}
                   </div>
                 ))}
-                {!d.added.length && !d.removed.length && <p>La página está presente en un solo archivo.</p>}
+                {d.before && d.after && (
+                  <div className="compareViews">
+                    <figure>
+                      <img src={d.before} alt={'Página ' + d.number + ' de ' + doc.name} />
+                      <figcaption>Antes</figcaption>
+                    </figure>
+                    <figure>
+                      <img src={d.after} alt={'Página ' + d.number + ' de ' + (file?.name || 'el segundo PDF')} />
+                      <figcaption>Después</figcaption>
+                    </figure>
+                  </div>
+                )}
+                {!d.added.length && !d.removed.length && (
+                  <p>
+                    {d.zones.length
+                      ? 'El texto es el mismo, pero la página se ve distinta en lo marcado en rojo.'
+                      : 'La página está presente en un solo archivo.'}
+                  </p>
+                )}
+                {d.zones.length > 0 && !d.before && (
+                  <p>La página se ve distinta. La vista previa se muestra solo en las primeras páginas con cambios.</p>
+                )}
               </div>
             ))}
             <p>
-              Las imágenes, el formato y los cambios sin texto reconocible quedan fuera de esta comparación.
+              Los recuadros rojos marcan lo que se ve distinto aunque no sea texto, como una firma, un sello o una
+              tabla. Se compara la misma página de cada archivo: si se añadió o quitó una hoja, las siguientes
+              también salen con cambios.
             </p>
             <div className="buttons">
               <button
@@ -1150,7 +1189,10 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
               </>
             )}
             {action === 'compare' && (
-              <p>Se comparan las líneas de texto. En escaneos, usa OCR antes de comparar.</p>
+              <p>
+                Se comparan las líneas de texto y cómo se ve cada página, para marcar también firmas, sellos o
+                imágenes que cambiaron. Para leer el texto de un escaneo, usa OCR antes de comparar.
+              </p>
             )}
             {action === 'txt' && (
               <textarea className="field extractedText" aria-label="Texto extraído" readOnly value={text} />

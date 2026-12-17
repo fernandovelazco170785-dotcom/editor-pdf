@@ -636,7 +636,13 @@ html.dark .toolBody .pickPdf:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not
   background: #0e1629;
   color: #6d95e4;
 }
-html.dark .legend > span:first-child:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *),
+html.dark .compareViews img:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border: 1px solid #1e2939;
+  background: #14161a;
+}
+html.dark .compareViews figcaption:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #8894a4;
+}
 html.dark .diffBlock .removed:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
   background: #2c0f11;
   color: #d97883;

@@ -312,13 +312,16 @@ class TestPDFTools(unittest.TestCase):
         before = pdf("Línea A\nAnterior", "Sin cambio")
         after = pdf("Línea A\nVersión nueva", "Sin   cambio", "Más páginas")
         result = process(before, "compare", {}, after)
-        self.assertEqual(result, {
-            "total": 2, "truncated": False,
-            "pages": [{"number": 1, "removed": ["Anterior"], "added": ["Versión nueva"]},
-                      {"number": 3, "removed": [], "added": ["Más páginas"]}],
-        })
+        self.assertEqual((result["total"], result["truncated"]), (3, False))
+        first, spacing, extra = result["pages"]
+        self.assertEqual((first["number"], first["removed"], first["added"]), (1, ["Anterior"], ["Versión nueva"]))
+        # Los espacios no cuentan como cambio de texto, pero la línea se ve distinta.
+        self.assertEqual((spacing["number"], spacing["removed"], spacing["added"]), (2, [], []))
+        self.assertTrue(spacing["zones"])
+        self.assertEqual((extra["number"], extra["added"], extra["zones"]), (3, ["Más páginas"], []))
+        self.assertNotIn("before", extra)
         self.assertEqual(process(after, "compare", {}, after)["total"], 0)
-        self.assertEqual(process(after, "compare", {}, before)["pages"][1]["removed"], ["Más páginas"])
+        self.assertEqual(process(after, "compare", {}, before)["pages"][-1]["removed"], ["Más páginas"])
         with fitz.open() as many:
             page = many.new_page(width=450, height=2100)
             page.insert_text((20, 30), "\n".join(f"Fila {n}" for n in range(130)))
@@ -326,6 +329,31 @@ class TestPDFTools(unittest.TestCase):
         self.assertTrue(changes["truncated"])
         self.assertEqual(changes["total"], 1)
         self.assertEqual(len(changes["pages"][0]["added"]), 100)
+
+    def test_compare_marks_what_changed_without_text(self):
+        def contract(stamp):
+            with fitz.open() as doc:
+                page = doc.new_page(width=595, height=842)
+                page.insert_text((60, 100), "Contrato de servicios")
+                if stamp:
+                    # Un sello o una firma escaneada: cambia el aspecto, no el texto.
+                    page.draw_circle((450, 700), 40, color=(0, 0, 1), fill=(0, 0, 1))
+                return doc.tobytes()
+        result = process(contract(False), "compare", {}, contract(True))
+        [page] = result["pages"]
+        self.assertEqual((page["added"], page["removed"]), ([], []))
+        [(x0, y0, x1, y1)] = page["zones"]
+        # El sello está alrededor de (450, 700) en una hoja de 595 × 842.
+        self.assertTrue(x0 < 450 / 595 < x1 and y0 < 700 / 842 < y1)
+        self.assertLess((x1 - x0) * (y1 - y0), 0.05)
+        for view in (page["before"], page["after"]):
+            self.assertTrue(view.startswith("data:image/jpeg;base64,"))
+        self.assertEqual(process(contract(True), "compare", {}, contract(True))["total"], 0)
+        # Páginas de distinto tamaño: toda la hoja cuenta como cambio.
+        with fitz.open() as wide:
+            wide.new_page(width=842, height=595).insert_text((60, 100), "Contrato de servicios")
+            other = process(contract(False), "compare", {}, wide.tobytes())
+        self.assertEqual(other["pages"][0]["zones"], [[0, 0, 1, 1]])
 
     def test_protect_preserve_encryption_and_reject_wrong_password(self):
         original = pdf("Pública", "Segunda")

@@ -227,19 +227,76 @@ def _lines(doc, index):
     return [normalize("NFC", " ".join(line.split())) for line in raw.splitlines() if line.strip()]
 
 
+# Comparación visual: resolución del análisis, de las vistas que se envían y cuántas vistas como máximo.
+VISUAL_DPI, VIEW_DPI, VISUAL_PAGES, VISUAL_VIEWS = 50, 60, 300, 24
+
+
+def _gray(page, dpi):
+    import numpy as np
+    pix = page.get_pixmap(dpi=dpi, colorspace=fitz.csGRAY, annots=True)
+    return np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width)
+
+
+def _changed_zones(page_a, page_b):
+    """Zonas que se ven distintas entre dos páginas del mismo tamaño, en fracciones del ancho y el alto."""
+    import cv2
+    import numpy as np
+    a, b = _gray(page_a, VISUAL_DPI), _gray(page_b, VISUAL_DPI)
+    if a.shape != b.shape:
+        return [[0, 0, 1, 1]]
+    mask = (cv2.absdiff(a, b) > 48).astype(np.uint8)
+    if not mask.any():
+        return []
+    grown = cv2.dilate(mask, np.ones((3, 3), np.uint8), iterations=4)
+    count, _, stats, _ = cv2.connectedComponentsWithStats(grown)
+    h, w = mask.shape
+    zones = []
+    for x, y, bw, bh, _ in stats[1:count]:
+        if mask[y:y + bh, x:x + bw].sum() < 3:
+            continue
+        zones.append([round(float(v), 4) for v in
+                      (max(0, x - 2) / w, max(0, y - 2) / h, min(w, x + bw + 2) / w, min(h, y + bh + 2) / h)])
+    zones.sort(key=lambda z: (z[1], z[0]))
+    return zones[:12]
+
+
+def _view(page, zones):
+    """Vista JPEG pequeña de la página con las zonas marcadas en rojo, como data URL."""
+    import base64
+    from PIL import Image, ImageDraw
+    pix = page.get_pixmap(dpi=VIEW_DPI, annots=True)
+    image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+    draw = ImageDraw.Draw(image)
+    for x0, y0, x1, y1 in zones:
+        draw.rectangle((x0 * pix.width, y0 * pix.height, x1 * pix.width, y1 * pix.height),
+                       outline=(220, 38, 38), width=2)
+    out = io.BytesIO()
+    image.save(out, "JPEG", quality=72)
+    return "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode()
+
+
 def _compare(original, other):
-    """Las adiciones corresponden al segundo PDF. Se ignoran espacios de maquetación."""
+    """Las adiciones corresponden al segundo PDF. Se ignoran espacios de maquetación.
+
+    Además del texto, cada página se compara por cómo se ve: zones marca lo que cambió aunque no sea texto,
+    como una firma, un sello, una tabla o una imagen.
+    """
     result = {"pages": [], "total": 0, "truncated": False}
-    remaining = 180_000
+    remaining, views = 180_000, 0
     for i in range(max(len(original), len(other))):
         old, new = _lines(original, i), _lines(other, i)
-        if old == new and i < min(len(original), len(other)):
+        both = i < min(len(original), len(other))
+        zones = _changed_zones(original[i], other[i]) if both and i < VISUAL_PAGES else []
+        if old == new and both and not zones:
             continue
         result["total"] += 1
         if remaining <= 0 or len(result["pages"]) >= 250:
             result["truncated"] = True
             continue
-        changes = {"number": i + 1, "added": [], "removed": []}
+        changes = {"number": i + 1, "added": [], "removed": [], "zones": zones}
+        if zones and views < VISUAL_VIEWS:
+            changes["before"], changes["after"] = _view(original[i], zones), _view(other[i], zones)
+            views += 1
         result["pages"].append(changes)
         for op, a, b, c, d in SequenceMatcher(None, old, new).get_opcodes():
             if op == "equal":
