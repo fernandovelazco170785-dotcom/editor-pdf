@@ -514,14 +514,14 @@
   display: flex;
   flex: none;
   align-items: center;
-  justify-content: safe center;
-  gap: clamp(1px, 0.28vw, 7px);
+  justify-content: center;
+  /* Todas las herramientas a la vista: si no caben en una fila, pasan a la siguiente. */
+  flex-wrap: wrap;
+  gap: 2px clamp(1px, 0.28vw, 7px);
   padding: 5px 12px;
   background: #f8faff;
   border-bottom: 1px solid var(--line);
   box-shadow: inset 0 1px 0 #e6ecf6;
-  overflow-x: auto;
-  scrollbar-width: thin;
 }
 .documentBar button {
   flex: none;
@@ -657,7 +657,6 @@
 }
 @media (max-width: 980px) {
   .documentBar {
-    justify-content: flex-start;
     padding-inline: 6px;
   }
   .tools .toolsCaret {
