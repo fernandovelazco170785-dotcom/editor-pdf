@@ -149,6 +149,33 @@ def _shrink(data, limit, best):
     return best
 
 
+MAX_OUTLINE = 500
+
+
+def _outline(entries, pages):
+    """Valida el índice (marcadores) que se escribe en el PDF: nivel, título y página desde 1."""
+    if not isinstance(entries, list) or len(entries) > MAX_OUTLINE:
+        raise ValueError(f"El índice admite hasta {MAX_OUTLINE} entradas.")
+    toc, previous = [], 0
+    for n, entry in enumerate(entries, 1):
+        if not isinstance(entry, dict):
+            raise ValueError("Entrada del índice incorrecta.")
+        level, title, page = entry.get("level"), entry.get("title"), entry.get("page")
+        if not isinstance(title, str) or not " ".join(title.split()):
+            raise ValueError(f"La entrada {n} del índice no tiene título.")
+        title = normalize("NFC", " ".join(title.split()))
+        if len(title) > 200:
+            raise ValueError(f"El título de la entrada {n} supera los 200 caracteres.")
+        if type(page) is not int or not 1 <= page <= pages:
+            raise ValueError(f"La entrada {n} del índice debe ir a una página del 1 al {pages}.")
+        # Cada entrada puede bajar como mucho un nivel respecto a la anterior.
+        if type(level) is not int or not 1 <= level <= min(previous + 1, 6):
+            raise ValueError(f"La entrada {n} del índice no puede ir a ese nivel; súbela un nivel.")
+        toc.append([level, title, page])
+        previous = level
+    return toc
+
+
 def _number(page, label, position):
     w, h = page.rect.width, page.rect.height
     unit = fitz.get_text_length(label, fontname="helv", fontsize=1)
@@ -497,6 +524,11 @@ def process(data: bytes, action: str, options: dict, extra: bytes | None = None,
                 if type(after) is not int or not 0 <= after <= len(doc):
                     raise ValueError(f"Indica una posición del 0 al {len(doc)} para insertar el PDF.")
                 doc.insert_pdf(other, start_at=after if after < len(doc) else -1)
+        elif action == "outline-read":
+            return {"entries": [{"level": lvl, "title": title, "page": page}
+                                for lvl, title, page in doc.get_toc(simple=True)]}
+        elif action == "outline":
+            doc.set_toc(_outline(options.get("entries"), len(doc)))
         elif action == "pdfa":
             import pdfa_export
             return pdfa_export.convert(data, encrypted, options.get("mode", "text"), password)

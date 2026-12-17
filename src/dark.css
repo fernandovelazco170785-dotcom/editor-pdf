@@ -636,6 +636,14 @@ html.dark .toolBody .pickPdf:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not
   background: #0e1629;
   color: #6d95e4;
 }
+html.dark .outlineRow button:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border: 0;
+  background: transparent;
+  color: #8894a4;
+}
+html.dark .outlineRow button:hover:not(:disabled):not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #15202e;
+}
 html.dark .compareViews img:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
   border: 1px solid #1e2939;
   background: #14161a;

@@ -28,6 +28,13 @@ import {
   Split,
   Images,
   Archive,
+  ListTree,
+  IndentDecrease,
+  IndentIncrease,
+  ArrowUp,
+  ArrowDown,
+  Trash2,
+  Plus,
 } from 'lucide-react'
 import { api, prepareDoc, save, spec, type Doc, type Sheet } from './model'
 import { canSaveToDisk, kindFor, pickToSave, writeFile } from './files'
@@ -56,6 +63,13 @@ const tools = [
     'Partes',
   ],
   ['rotate', 'Girar páginas', 'Cambia la orientación del papel.', RotateCw, 'Girado'],
+  [
+    'outline',
+    'Índice del PDF',
+    'Crea y ordena los marcadores que se ven en el panel lateral de Acrobat, Edge o Chrome.',
+    ListTree,
+    'Con índice',
+  ],
   ['number', 'Numerar páginas', 'Coloca un número consecutivo al pie.', Hash, 'Numerado'],
   [
     'headerfooter',
@@ -125,6 +139,7 @@ const groups: Record<Action, string> = {
   extract: 'pageAction',
   split: 'pageAction',
   rotate: 'pageAction',
+  outline: 'pageAction',
   number: 'stampAction',
   headerfooter: 'stampAction',
   highlight: 'stampAction',
@@ -195,6 +210,17 @@ const later = {
   annotations: 'comentarios o anotaciones',
   other: '',
   '': '',
+}
+type OutlineEntry = { id: number; level: number; title: string; page: string }
+let outlineIds = 0
+// Cada entrada puede bajar como mucho un nivel respecto a la anterior.
+const tidyOutline = (list: OutlineEntry[]) => {
+  let previous = 0
+  return list.map((e) => {
+    const level = Math.max(1, Math.min(e.level, previous + 1, 6))
+    previous = level
+    return level === e.level ? e : { ...e, level }
+  })
 }
 type Diff = {
   total: number
@@ -292,6 +318,8 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
   const [splitMode, setSplitMode] = useState('every'),
     [every, setEvery] = useState('1'),
     [parts, setParts] = useState('')
+  // Índice (marcadores): cada entrada lleva un id para que React no mezcle los campos al moverlas.
+  const [outline, setOutline] = useState<OutlineEntry[]>()
   const [diff, setDiff] = useState<Diff>(),
     [done, setDone] = useState('')
   const item = tools.find((t) => t[0] === action)!
@@ -311,6 +339,31 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
           )
           .join('\n\n')
       : ''
+  useEffect(() => {
+    if (action !== 'outline') return
+    let live = true
+    const data = new FormData()
+    data.set('key', doc.key)
+    data.set('pages', new Blob([JSON.stringify(pages.map((p) => spec(p)))]))
+    data.set('options', '{}')
+    data.set('action', 'outline-read')
+    api('tools', data)
+      .then((res) => res.json())
+      .then((result: { entries: { level: number; title: string; page: number }[] }) => {
+        if (live)
+          setOutline(result.entries.map((e) => ({ id: ++outlineIds, level: e.level, title: e.title, page: String(e.page) })))
+      })
+      .catch((e: Error) => {
+        if (live) {
+          setOutline([])
+          setError(e.message)
+        }
+      })
+    return () => {
+      live = false
+    }
+    // Se lee una vez al abrir la herramienta.
+  }, [action])
   useEffect(() => {
     const escape = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !busy) close()
@@ -412,6 +465,14 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
       const limit = action === 'compress' && useLimit ? Math.round(parseFloat(limitMb.replace(',', '.')) * 1024) : 0
       if (action === 'compress' && useLimit && !(limit >= 50 && limit <= 1048576))
         throw Error('Indica el tamaño máximo en MB, de 0,05 a 1024.')
+      if (action === 'outline') {
+        if (!outline) throw Error('Espera a que se lea el índice actual.')
+        outline.forEach((e, n) => {
+          if (!e.title.trim()) throw Error('La entrada ' + (n + 1) + ' del índice no tiene título.')
+          if (!Number.isInteger(+e.page) || +e.page < 1 || +e.page > pages.length)
+            throw Error('La entrada ' + (n + 1) + ' debe ir a una página del 1 al ' + pages.length + '.')
+        })
+      }
       if (action === 'protect' && (!password || password !== repeat))
         throw Error('Introduce dos veces la misma contraseña.')
       if ((action === 'merge' || action === 'compare') && !file) throw Error('Selecciona el segundo PDF.')
@@ -465,6 +526,10 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
                   : undefined,
           size: action === 'photos' ? photoSize : undefined,
           target_kb: limit || undefined,
+          entries:
+            action === 'outline'
+              ? outline?.map((e) => ({ level: e.level, title: e.title.trim(), page: +e.page }))
+              : undefined,
           crop: action === 'photos' ? crop : undefined,
           header,
           footer,
@@ -1076,6 +1141,94 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
                     />
                     <small>Separa cada archivo con punto y coma. Dentro de una parte puedes usar comas: 1-2, 5; 3-4.</small>
                   </label>
+                )}
+              </>
+            )}
+            {action === 'outline' && (
+              <>
+                {!outline ? (
+                  <p>Leyendo el índice actual…</p>
+                ) : (
+                  <>
+                    {!outline.length && <p>Este documento todavía no tiene índice. Añade la primera entrada.</p>}
+                    <div className="outlineList">
+                      {outline.map((e, i) => {
+                        const change = (patch: Partial<OutlineEntry>) =>
+                          setOutline(tidyOutline(outline.map((x) => (x.id === e.id ? { ...x, ...patch } : x))))
+                        const swap = (to: number) => {
+                          const next = [...outline]
+                          ;[next[i], next[to]] = [next[to], next[i]]
+                          setOutline(tidyOutline(next))
+                        }
+                        return (
+                          <div className="outlineRow" key={e.id} style={{ paddingLeft: (e.level - 1) * 18 }}>
+                            <input
+                              className="field"
+                              aria-label={'Título de la entrada ' + (i + 1)}
+                              placeholder="Título"
+                              maxLength={200}
+                              value={e.title}
+                              onChange={(ev) => change({ title: ev.target.value })}
+                            />
+                            <input
+                              className="field outlinePage"
+                              aria-label={'Página de la entrada ' + (i + 1)}
+                              title="Página"
+                              type="number"
+                              min={1}
+                              max={pages.length}
+                              value={e.page}
+                              onChange={(ev) => change({ page: ev.target.value })}
+                            />
+                            <button title="Subir un nivel" disabled={e.level === 1} onClick={() => change({ level: e.level - 1 })}>
+                              <IndentDecrease />
+                            </button>
+                            <button
+                              title="Bajar un nivel"
+                              disabled={i === 0 || e.level > outline[i - 1].level || e.level >= 6}
+                              onClick={() => change({ level: e.level + 1 })}
+                            >
+                              <IndentIncrease />
+                            </button>
+                            <button title="Mover arriba" disabled={i === 0} onClick={() => swap(i - 1)}>
+                              <ArrowUp />
+                            </button>
+                            <button title="Mover abajo" disabled={i === outline.length - 1} onClick={() => swap(i + 1)}>
+                              <ArrowDown />
+                            </button>
+                            <button
+                              title="Quitar entrada"
+                              onClick={() => setOutline(tidyOutline(outline.filter((x) => x.id !== e.id)))}
+                            >
+                              <Trash2 />
+                            </button>
+                          </div>
+                        )
+                      })}
+                    </div>
+                    <button
+                      className="outline"
+                      disabled={outline.length >= 500}
+                      onClick={() =>
+                        setOutline([
+                          ...outline,
+                          {
+                            id: ++outlineIds,
+                            level: outline.length ? outline[outline.length - 1].level : 1,
+                            title: '',
+                            page: String(current + 1),
+                          },
+                        ])
+                      }
+                    >
+                      <Plus />
+                      Añadir entrada en la página {current + 1}
+                    </button>
+                    <small>
+                      Usa las flechas de nivel para poner secciones dentro de un capítulo. Al aplicar, el índice
+                      reemplaza al anterior; si lo dejas vacío, se quitan los marcadores.
+                    </small>
+                  </>
                 )}
               </>
             )}

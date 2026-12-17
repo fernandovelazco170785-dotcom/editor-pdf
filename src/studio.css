@@ -789,6 +789,45 @@
   padding: 6px 9px;
 }
 .legend > span:first-child,
+.outlineList {
+  display: grid;
+  gap: 4px;
+  max-height: 46vh;
+  overflow-y: auto;
+}
+.outlineRow {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.outlineRow .field {
+  flex: 1;
+  min-width: 0;
+}
+.outlineRow .outlinePage {
+  flex: 0 0 64px;
+}
+.outlineRow button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #5b6778;
+}
+.outlineRow button:hover:not(:disabled) {
+  background: #eef2f7;
+}
+.outlineRow button:disabled {
+  opacity: 0.35;
+}
+.outlineRow button svg {
+  width: 16px;
+  height: 16px;
+}
 .diffBlock .compareViews {
   display: grid;
   grid-template-columns: 1fr 1fr;

@@ -125,6 +125,7 @@ Las operaciones se aplican a la edición actual. Para trabajar con un intervalo 
 | Extraer páginas | Genera un PDF con las páginas elegidas, en el orden indicado. |
 | Dividir PDF | Corta el documento en varios PDF, cada cierta cantidad de páginas o por partes separadas con punto y coma (`1-3; 4-6`), y los descarga juntos en un ZIP. El documento abierto no cambia. Los PDF protegidos conservan su contraseña en cada parte. |
 | Girar páginas | Cambia la orientación de las hojas en pasos de 90°. |
+| Índice del PDF | Crea, corrige y ordena los marcadores que Acrobat, Edge y Chrome muestran en su panel lateral. Cada entrada lleva un título y la página a la que lleva; con las flechas de nivel pones secciones dentro de un capítulo y con las de orden las subes o bajas. Al abrir la herramienta ves el índice que ya tiene el documento. Si después reordenas o borras páginas, los marcadores siguen a su página. Un índice vacío quita los marcadores. |
 | Numerar páginas | Añade números al pie con posición y número inicial configurables. |
 | Encabezado y pie | Escribe una línea arriba, abajo o en ambos lados de las páginas elegidas. Acepta {pagina}, {total} y {fecha}. |
 | Resaltar y anotar | Resalta cada aparición de un texto con un color y, si quieres, una nota con tu nombre. Son anotaciones estándar: se ven en Acrobat, Edge o Chrome y en su panel de comentarios. El botón **Resaltar** de la barra de edición sigue sirviendo para marcar una zona a mano. |

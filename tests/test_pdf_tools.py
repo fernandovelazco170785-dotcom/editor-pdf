@@ -355,6 +355,31 @@ class TestPDFTools(unittest.TestCase):
             other = process(contract(False), "compare", {}, wide.tobytes())
         self.assertEqual(other["pages"][0]["zones"], [[0, 0, 1, 1]])
 
+    def test_outline_read_and_write(self):
+        data = pdf("Portada", "Capítulo 1", "Sección 1.1", "Capítulo 2")
+        self.assertEqual(process(data, "outline-read", {}), {"entries": []})
+        entries = [{"level": 1, "title": "  Capítulo   1 ", "page": 2}, {"level": 2, "title": "Sección 1.1", "page": 3},
+                   {"level": 1, "title": "Capítulo 2", "page": 4}]
+        out = process(data, "outline", {"entries": entries})
+        with fitz.open("pdf", out) as doc:
+            self.assertEqual(doc.get_toc(), [[1, "Capítulo 1", 2], [2, "Sección 1.1", 3], [1, "Capítulo 2", 4]])
+            self.assertEqual(doc[1].get_text().strip(), "Capítulo 1")
+        self.assertEqual(process(out, "outline-read", {})["entries"][1], {"level": 2, "title": "Sección 1.1", "page": 3})
+        # Un índice vacío quita los marcadores.
+        with fitz.open("pdf", process(out, "outline", {"entries": []})) as doc:
+            self.assertEqual(doc.get_toc(), [])
+        for bad in ([{"level": 2, "title": "Sin padre", "page": 1}], [{"level": 1, "title": " ", "page": 1}],
+                    [{"level": 1, "title": "Fuera", "page": 9}], [{"level": 1, "title": "x" * 201, "page": 1}],
+                    "nada", [{"level": 1, "title": "x", "page": 1}] * 501):
+            with self.assertRaises(ValueError):
+                process(data, "outline", {"entries": bad})
+        # Un PDF protegido conserva su contraseña.
+        protected = process(data, "protect", {"password": "clave"})
+        with fitz.open("pdf", process(protected, "outline", {"entries": entries[:1]}, None, "clave")) as doc:
+            self.assertTrue(doc.needs_pass)
+            doc.authenticate("clave")
+            self.assertEqual(doc.get_toc(), [[1, "Capítulo 1", 2]])
+
     def test_protect_preserve_encryption_and_reject_wrong_password(self):
         original = pdf("Pública", "Segunda")
         password = "Segura-Árbol-2026"
