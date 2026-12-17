@@ -153,6 +153,14 @@ const groups: Record<Action, string> = {
   verify: 'readAction',
   txt: 'readAction',
 }
+type CardCertificate = {
+  id: string
+  name: string
+  issuer: string
+  expires: string
+  forDocuments: boolean
+  dnie: boolean
+}
 type SignatureCheck = {
   field: string
   signer: string
@@ -302,6 +310,12 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
     [signScope, setSignScope] = useState<'this' | 'many'>('this'),
     [signFiles, setSignFiles] = useState<File[]>([]),
     [signWhere, setSignWhere] = useState('last')
+  // DNIe o token: el certificado lo lista Windows y el PIN lo pide Windows al firmar; Pliego no lo ve.
+  const [signSource, setSignSource] = useState<'file' | 'card'>('file'),
+    [cards, setCards] = useState<CardCertificate[]>(),
+    [cardId, setCardId] = useState(''),
+    [cardNotice, setCardNotice] = useState(''),
+    [searching, setSearching] = useState(false)
   const [terms, setTerms] = useState(''),
     [patterns, setPatterns] = useState<string[]>([])
   const [password, setPassword] = useState(''),
@@ -389,12 +403,44 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
       .join('\n\n') || ''
   const textFile = (s: string) =>
     save(new Blob(['\ufeff', s], { type: 'text/plain;charset=UTF-8' }), name + '.txt')
+  async function findCards() {
+    setSearching(true)
+    setError('')
+    try {
+      const found = await (await api('card-certificates', new FormData())).json()
+      setCards(found.certificates)
+      setCardNotice(found.notice || '')
+      setCardId(found.certificates[0]?.id || '')
+    } catch (e) {
+      setCards(undefined)
+      setCardNotice(e instanceof Error ? e.message : String(e))
+    } finally {
+      setSearching(false)
+    }
+  }
+  function chooseSource(source: 'file' | 'card') {
+    setSignSource(source)
+    if (source === 'card' && !cards && !searching) findCards()
+  }
+  // Lo que identifica al certificado en la petición: el archivo y su contraseña, o el certificado del DNIe.
+  function addCertificate(data: FormData, options: object) {
+    if (signSource === 'card') {
+      data.set('options', JSON.stringify({ ...options, source: 'card', certificate: cardId }))
+      return
+    }
+    data.set('certificate', certificate!)
+    data.set('options', JSON.stringify(options))
+  }
   async function signDocument() {
     const secret = certificatePassword
     setCertificatePassword('')
-    if (!certificate) throw Error('Elige tu certificado .p12 o .pfx.')
-    if (!secret) throw Error('Escribe la contraseña del certificado.')
-    if (signScope === 'many') return signMany(certificate, secret)
+    if (signSource === 'card') {
+      if (!cardId) throw Error('Coloca tu DNIe en el lector y pulsa Buscar mi DNIe.')
+    } else {
+      if (!certificate) throw Error('Elige tu certificado .p12 o .pfx.')
+      if (!secret) throw Error('Escribe la contraseña del certificado.')
+    }
+    if (signScope === 'many') return signMany(secret)
     if (visibleSign && (!Number.isInteger(+signPage) || +signPage < 1 || +signPage > pages.length))
       throw Error('Indica una página del 1 al ' + pages.length + ' para el recuadro de la firma.')
     const fileName = doc.name.replace(/\.pdf$/i, '') + ' - firmado.pdf'
@@ -405,9 +451,8 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
     const data = new FormData()
     data.set('key', doc.key)
     data.set('pages', new Blob([JSON.stringify(pages.map((p) => spec(p)))]))
-    data.set('certificate', certificate)
-    data.set('password', secret)
-    data.set('options', JSON.stringify({ visible: visibleSign, page: +signPage, reason, location: place }))
+    addCertificate(data, { visible: visibleSign, page: +signPage, reason, location: place })
+    if (signSource === 'file') data.set('password', secret)
     const signed = await (await api('sign', data)).blob()
     if (target) {
       await writeFile(target, signed)
@@ -417,15 +462,14 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
       setDone('PDF firmado preparado para descargar · ' + fileName)
     }
   }
-  async function signMany(certificate: File, secret: string) {
+  async function signMany(secret: string) {
     if (!signFiles.length) throw Error('Elige los PDF que quieres firmar.')
     if (signFiles.length > 40) throw Error('Puedes firmar hasta 40 PDF a la vez.')
     const zipName = 'PDF firmados.zip'
     const data = new FormData()
     for (const f of signFiles) data.append('file', f)
-    data.set('certificate', certificate)
-    data.set('password', secret)
-    data.set('options', JSON.stringify({ visible: visibleSign, page: signWhere, reason, location: place }))
+    addCertificate(data, { visible: visibleSign, page: signWhere, reason, location: place })
+    if (signSource === 'file') data.set('password', secret)
     const res = await api('sign-batch', data)
     const signed = Number(res.headers.get('X-Signed')),
       failed = Number(res.headers.get('X-Failed'))
@@ -915,29 +959,68 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
                     />
                   </label>
                 )}
-                <label className="pickPdf">
-                  <KeyRound />
-                  {certificate?.name || 'Elegir certificado (.p12 o .pfx)'}
-                  <input
-                    aria-label="Certificado digital"
-                    type="file"
-                    accept=".p12,.pfx"
-                    onChange={(e) => setCertificate(e.target.files?.[0])}
-                  />
-                </label>
-                <label>
-                  Contraseña del certificado
-                  <input
-                    className="field"
-                    type="password"
-                    autoComplete="off"
-                    value={certificatePassword}
-                    onChange={(e) => setCertificatePassword(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') run()
-                    }}
-                  />
-                </label>
+                <div className="segments" role="group" aria-label="Con qué firmar">
+                  <button aria-pressed={signSource === 'file'} onClick={() => chooseSource('file')}>
+                    Archivo .p12 o .pfx
+                  </button>
+                  <button aria-pressed={signSource === 'card'} onClick={() => chooseSource('card')}>
+                    DNIe o token
+                  </button>
+                </div>
+                {signSource === 'file' && (
+                  <>
+                    <label className="pickPdf">
+                      <KeyRound />
+                      {certificate?.name || 'Elegir certificado (.p12 o .pfx)'}
+                      <input
+                        aria-label="Certificado digital"
+                        type="file"
+                        accept=".p12,.pfx"
+                        onChange={(e) => setCertificate(e.target.files?.[0])}
+                      />
+                    </label>
+                    <label>
+                      Contraseña del certificado
+                      <input
+                        className="field"
+                        type="password"
+                        autoComplete="off"
+                        value={certificatePassword}
+                        onChange={(e) => setCertificatePassword(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') run()
+                        }}
+                      />
+                    </label>
+                  </>
+                )}
+                {signSource === 'card' && (
+                  <>
+                    {!!cards?.length && (
+                      <label>
+                        Certificado
+                        <select className="field" value={cardId} onChange={(e) => setCardId(e.target.value)}>
+                          {cards.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name + (c.forDocuments ? ' · para firmar' : ' · para identificarte') +
+                                ' · vence ' + c.expires}
+                            </option>
+                          ))}
+                        </select>
+                        <small>
+                          Emitido por {cards.find((c) => c.id === cardId)?.issuer}.{' '}
+                          {cards.some((c) => c.dnie && c.forDocuments)
+                            ? 'Usa el que dice «para firmar», como en ReFirma.'
+                            : ''}
+                        </small>
+                      </label>
+                    )}
+                    {cardNotice && <p className="toolNote">{cardNotice}</p>}
+                    <button className="outline" disabled={searching} onClick={findCards}>
+                      <KeyRound /> {searching ? 'Buscando…' : cards ? 'Buscar otra vez' : 'Buscar mi DNIe'}
+                    </button>
+                  </>
+                )}
                 <div className="row">
                   <label>
                     Motivo (opcional)
@@ -989,10 +1072,14 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
                   </label>
                 )}
                 <small>
-                  El certificado y su contraseña solo los usa Pliego en tu PC para esta firma. No se guardan, no se
-                  envían a internet y la contraseña se borra del formulario al firmar.{' '}
+                  {signSource === 'card'
+                    ? 'Coloca tu DNIe en el lector. Al firmar, Windows te pide el PIN en su propia ventana: Pliego no lo ve ni lo guarda, y la firma se hace dentro del DNIe.'
+                    : 'El certificado y su contraseña solo los usa Pliego en tu PC para esta firma. No se guardan, no se envían a internet y la contraseña se borra del formulario al firmar.'}{' '}
                   {signScope === 'many'
-                    ? 'La contraseña se pide una sola vez para todos. Los PDF firmados se guardan juntos en un ZIP y tus archivos no cambian; si alguno no se puede firmar, el ZIP explica por qué.'
+                    ? (signSource === 'card'
+                        ? 'Windows suele pedir el PIN una sola vez para todos. '
+                        : 'La contraseña se pide una sola vez para todos. ') +
+                      'Los PDF firmados se guardan juntos en un ZIP y tus archivos no cambian; si alguno no se puede firmar, el ZIP explica por qué.'
                     : 'El PDF firmado se guarda aparte; el documento que editas no cambia.'}
                 </small>
               </>

@@ -507,8 +507,9 @@ def sign():
     session = lookup(request.form["key"])
     specs = json.load(request.files["pages"])
     options = json.loads(request.form.get("options") or "{}")
+    card = options.get("source") == "card"
     certificate = request.files.get("certificate")
-    if certificate is None:
+    if certificate is None and not card:
         abort(422, "Elige tu certificado .p12 o .pfx.")
     if session.password:
         abort(422, "Quita la contraseña del PDF antes de firmarlo.")
@@ -516,16 +517,22 @@ def sign():
         import signing
     except ImportError:
         abort(503, "Falta el componente de firma digital. Instala las dependencias con pip install -r requirements.txt.")
-    pfx = certificate.read(signing.MAX_CERTIFICATE + 1)
+    pfx = None if card else certificate.read(signing.MAX_CERTIFICATE + 1)
     with LOCK:
         data = export_pdf(session, specs)
         box = page = None
         if options.get("visible"):
             page, box = signing.corner_box(data, options.get("page") if type(options.get("page")) is int else 0)
     try:
-        result = signing.sign_pdf(data, pfx, request.form.get("password", ""),
-                                  reason=options.get("reason", ""), location=options.get("location", ""),
-                                  page=page, box=box)
+        if card:
+            # Fuera del candado: Windows puede esperar a que escribas el PIN.
+            result = signing.sign_pdf_card(data, str(options.get("certificate", "")),
+                                           reason=options.get("reason", ""), location=options.get("location", ""),
+                                           page=page, box=box)
+        else:
+            result = signing.sign_pdf(data, pfx, request.form.get("password", ""),
+                                      reason=options.get("reason", ""), location=options.get("location", ""),
+                                      page=page, box=box)
     except ValueError:
         raise
     except Exception:
@@ -534,12 +541,28 @@ def sign():
     return Response(result, mimetype="application/pdf")
 
 
+@app.post("/api/card-certificates")
+def card_certificates():
+    """Certificados de firma del DNIe, token o tarjeta que Windows ve en «Personal». Solo datos públicos."""
+    try:
+        import firma_windows
+    except ImportError:
+        abort(503, "Falta el componente de firma digital. Instala las dependencias con pip install -r requirements.txt.")
+    if not firma_windows.AVAILABLE:
+        return jsonify(certificates=[], notice="La firma con DNIe o token funciona solo cuando Pliego corre en Windows.")
+    found = firma_windows.certificates()
+    notice = "" if found else ("Windows no muestra ningún certificado para firmar. Coloca tu DNIe en el lector, "
+                               "espera unos segundos y vuelve a buscar.")
+    return jsonify(certificates=found, notice=notice)
+
+
 @app.post("/api/sign-batch")
 def sign_batch():
     """Firma varios PDF de la carpeta del usuario con el mismo certificado. Nada se guarda en el servidor."""
     options = json.loads(request.form.get("options") or "{}")
+    card = options.get("source") == "card"
     certificate = request.files.get("certificate")
-    if certificate is None:
+    if certificate is None and not card:
         abort(422, "Elige tu certificado .p12 o .pfx.")
     try:
         import signing
@@ -550,9 +573,10 @@ def sign_batch():
         abort(422, f"Puedes firmar hasta {signing.MAX_BATCH} PDF a la vez.")
     files = [(upload.filename or "documento.pdf", upload.read()) for upload in uploads]
     archive, signed, failed = signing.sign_batch(
-        files, certificate.read(signing.MAX_CERTIFICATE + 1), request.form.get("password", ""),
+        files, None if card else certificate.read(signing.MAX_CERTIFICATE + 1), request.form.get("password", ""),
         reason=str(options.get("reason", "")), location=str(options.get("location", "")),
-        visible=bool(options.get("visible")), page=options.get("page", "last"))
+        visible=bool(options.get("visible")), page=options.get("page", "last"),
+        thumbprint=str(options.get("certificate", "")) if card else None)
     if not signed:
         name, why = failed[0]
         abort(422, f"No se firmó ningún PDF. {name}: {why}"[:280])

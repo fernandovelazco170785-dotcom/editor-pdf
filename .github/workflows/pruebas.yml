@@ -28,3 +28,24 @@ jobs:
         run: pip install -r requirements.txt pytest
       - name: Pruebas del motor y del servidor
         run: python -m pytest tests -q
+
+  firma-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Crear certificados de prueba en «Personal»
+        shell: pwsh
+        run: |
+          $uso = @{ CertStoreLocation = "Cert:\CurrentUser\My"; KeyUsage = "DigitalSignature", "NonRepudiation"; NotAfter = (Get-Date).AddDays(2) }
+          New-SelfSignedCertificate @uso -Subject "CN=Prueba Pliego RSA" -Provider "Microsoft Software Key Storage Provider" | Out-Null
+          New-SelfSignedCertificate @uso -Subject "CN=Prueba Pliego CryptoAPI" -Provider "Microsoft Enhanced RSA and AES Cryptographic Provider" -KeySpec Signature | Out-Null
+          New-SelfSignedCertificate @uso -Subject "CN=Prueba Pliego ECDSA" -Provider "Microsoft Software Key Storage Provider" -KeyAlgorithm ECDSA_nistP256 | Out-Null
+      - name: Instalar dependencias de Python
+        run: pip install -r requirements.txt pytest
+      - name: Firma con el almacén de Windows
+        env:
+          PLIEGO_PRUEBA_TARJETA: "1"
+        run: python -m pytest tests/test_firma_tarjeta.py -q -rs

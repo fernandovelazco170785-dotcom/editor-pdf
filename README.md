@@ -60,6 +60,10 @@ Pliego intenta reconocer el texto de los escaneos durante la exportación en los
 
 Desde la barra puedes unir archivos, extraer o girar páginas, numerarlas, insertar una marca de agua, proteger y comprimir. Por ejemplo, para numerar las primeras tres páginas, pulsa **Numerar páginas**, escribe `1-3` en **Páginas** y pulsa **Aplicar al PDF**. Sigue trabajando en la misma pestaña y exporta al terminar. **Ctrl+Z** deshace la última operación.
 
+### Firmar con certificado o con DNIe
+
+En **Firma digital** elige con qué firmar. Con **Archivo .p12 o .pfx**, eliges tu certificado y escribes su contraseña. Con **DNIe o token** (solo en Windows), coloca tu DNIe en el lector y pulsa **Buscar mi DNIe**: Pliego lista los certificados que Windows ve en «Personal» (los mismos de `certmgr.msc`). Usa el que dice «para firmar». Al firmar, Windows pide el PIN en su propia ventana; Pliego no ve ni guarda el PIN y la firma se calcula dentro del DNIe. Necesitas el controlador del DNIe de RENIEC, el mismo que usa ReFirma.
+
 ### Editar un escaneo o una foto
 
 1. Abre el PDF escaneado. Para trabajar con un JPG o PNG, crea primero una página e insértalo con **Imagen**.
