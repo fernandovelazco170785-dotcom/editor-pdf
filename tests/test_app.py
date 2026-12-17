@@ -124,6 +124,30 @@ class TestEditorAPI(unittest.TestCase):
             with fitz.open("pdf", z.read(z.namelist()[1])) as part:
                 self.assertIn("Informe anterior 2", part[0].get_text())
 
+    def test_photos_replace_a_blank_pdf_or_are_inserted(self):
+        from tests.test_scan_photos import photo
+        shots = lambda: [(io.BytesIO(photo()), "uno.jpg"), (io.BytesIO(photo(background=90)), "dos.jpg")]
+        blank = self.load()
+        page = dict(src=0, hidden=[], items=[], w=blank["pages"][0]["w"], h=blank["pages"][0]["h"])
+        data = dict(key=blank["key"], action="photos", current="0", apply="1", photo=shots(),
+                    options=json.dumps(dict(mode="bw", size="a4", after=1)),
+                    pages=(io.BytesIO(json.dumps([page]).encode()), "pages"))
+        revision = self.request_api("tools", data=data).get_json()["document"]
+        self.addCleanup(self.request_api, "close", 204, json={"key": revision["key"]})
+        self.assertEqual(len(revision["pages"]), 2)
+        original = self.load(_source(3))
+        data = dict(key=original["key"], action="photos", current="0", apply="1", photo=shots(),
+                    options=json.dumps(dict(mode="color", after=1)),
+                    pages=(io.BytesIO(json.dumps([_page(), _page(1), _page(2)]).encode()), "pages"))
+        revision = self.request_api("tools", data=data).get_json()["document"]
+        self.addCleanup(self.request_api, "close", 204, json={"key": revision["key"]})
+        self.assertEqual(len(revision["pages"]), 5)
+        self.assertTrue(revision["pages"][1]["hasImages"])
+        self.assertTrue(revision["pages"][3]["blocks"])
+        data.update(photo=[(io.BytesIO(b"no es una foto"), "x.jpg")],
+                    pages=(io.BytesIO(json.dumps([_page(), _page(1), _page(2)]).encode()), "pages"))
+        self.request_api("tools", 422, data=data)
+
     def test_new_scan_on_copy_of_empty_page(self):
         original = self.load()
         with fitz.open() as doc:

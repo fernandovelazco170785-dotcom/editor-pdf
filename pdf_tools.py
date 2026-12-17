@@ -363,6 +363,11 @@ def _split(data, password, encrypted, options, count):
     return archive.getvalue()
 
 
+def _empty(page) -> bool:
+    return not (page.get_text().strip() or page.get_images() or page.get_drawings()
+                or page.first_annot or page.first_widget)
+
+
 def process(data: bytes, action: str, options: dict, extra: bytes | None = None,
             password: str = "") -> bytes | dict:
     """Genera un PDF o, para compare, las diferencias textuales por página."""
@@ -370,10 +375,13 @@ def process(data: bytes, action: str, options: dict, extra: bytes | None = None,
         raise ValueError("Opciones de documento incorrectas.")
     compare = action == "compare"
     with _open(data, password, compare=compare) as (doc, encrypted):
-        if action in ("merge", "compare"):
+        if action in ("merge", "compare", "photos"):
             with _open(extra, additional=True, compare=compare) as (other, _):
                 if compare:
                     return _compare(doc, other)
+                # Fotos sobre un PDF nuevo en blanco: el resultado son solo las fotos.
+                if action == "photos" and len(doc) == 1 and not encrypted and _empty(doc[0]):
+                    return extra
                 # after = número de páginas tras las que se inserta: 0 al principio y, por defecto, al final.
                 after = options.get("after", len(doc))
                 if type(after) is not int or not 0 <= after <= len(doc):

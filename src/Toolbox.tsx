@@ -26,12 +26,20 @@ import {
   KeyRound,
   ShieldQuestion,
   Split,
+  Images,
 } from 'lucide-react'
 import { api, prepareDoc, save, spec, type Doc, type Sheet } from './model'
 import { canSaveToDisk, kindFor, pickToSave, writeFile } from './files'
 
 const tools = [
   ['merge', 'Unir PDF', 'Añade otro documento al final o en la posición que elijas.', FileStack, 'Unido'],
+  [
+    'photos',
+    'Fotos a PDF',
+    'Convierte fotos del celular en páginas: recorta la hoja, la endereza y quita las sombras. En un PDF en blanco, las fotos lo reemplazan.',
+    Images,
+    'Fotos agregadas',
+  ],
   [
     'extract',
     'Extraer páginas',
@@ -99,6 +107,7 @@ export type Action = (typeof tools)[number][0]
 // Grupo de color de cada herramienta en la barra; un grupo nuevo lleva un separador.
 const groups: Record<Action, string> = {
   merge: 'pageAction',
+  photos: 'pageAction',
   extract: 'pageAction',
   split: 'pageAction',
   rotate: 'pageAction',
@@ -220,6 +229,10 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
   const [password, setPassword] = useState(''),
     [repeat, setRepeat] = useState('')
   const [checks, setChecks] = useState<SignatureCheck[]>()
+  const [photos, setPhotos] = useState<File[]>([]),
+    [photoMode, setPhotoMode] = useState('color'),
+    [photoSize, setPhotoSize] = useState('a4'),
+    [crop, setCrop] = useState(true)
   const [splitMode, setSplitMode] = useState('every'),
     [every, setEvery] = useState('1'),
     [parts, setParts] = useState('')
@@ -317,10 +330,12 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
       if (action === 'protect' && (!password || password !== repeat))
         throw Error('Introduce dos veces la misma contraseña.')
       if ((action === 'merge' || action === 'compare') && !file) throw Error('Selecciona el segundo PDF.')
+      if (action === 'photos' && !photos.length) throw Error('Elige una o más fotos JPG o PNG.')
+      if (action === 'photos' && photos.length > 60) throw Error('Puedes convertir hasta 60 fotos a la vez.')
       if (action === 'watermark' && !mark.trim()) throw Error('Escribe una marca de agua.')
       if (action === 'headerfooter' && !header.trim() && !footer.trim())
         throw Error('Escribe el texto del encabezado, del pie o de ambos.')
-      if (action === 'merge' && (!after.trim() || !Number.isInteger(+after) || +after < 0 || +after > pages.length))
+      if ((action === 'merge' || action === 'photos') && (!after.trim() || !Number.isInteger(+after) || +after < 0 || +after > pages.length))
         throw Error('Indica después de qué página insertar, del 0 al ' + pages.length + '.')
       const termList = terms
         .split('\n')
@@ -354,13 +369,15 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
           text: mark,
           opacity,
           password: action === 'protect' ? password : undefined,
-          after: action === 'merge' ? +after : undefined,
+          after: action === 'merge' || action === 'photos' ? +after : undefined,
+          mode: action === 'split' ? splitMode : action === 'photos' ? photoMode : undefined,
+          size: action === 'photos' ? photoSize : undefined,
+          crop: action === 'photos' ? crop : undefined,
           header,
           footer,
           align,
           terms: action === 'redact' || action === 'highlight' ? termList : undefined,
           color: action === 'highlight' ? color : undefined,
-          mode: action === 'split' ? splitMode : undefined,
           every: action === 'split' ? +every : undefined,
           ranges: action === 'split' ? parts : undefined,
           note: action === 'highlight' ? note : undefined,
@@ -373,6 +390,7 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
       data.set('current', String(current))
       if (apply && canApply) data.set('apply', '1')
       if (file) data.set('extra', file)
+      if (action === 'photos') for (const photo of photos) data.append('photo', photo)
       const res = await api('tools', data)
       if (action === 'compare') {
         setDiff(await res.json())
@@ -385,8 +403,9 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
           return
         }
         const next = prepareDoc(result.document)
-        const position =
-          action === 'extract' ? 0 : action === 'merge' ? +after : (result.focus ?? current)
+        // Si las fotos reemplazaron un PDF en blanco, se va a la primera página.
+        const inserted = action === 'merge' || (action === 'photos' && next.pages.length === pages.length + photos.length)
+        const position = inserted ? +after : action === 'extract' || action === 'photos' ? 0 : (result.focus ?? current)
         const status =
           action === 'compress'
             ? kb(result.previous) + ' → ' + kb(next.bytes)
@@ -570,7 +589,57 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
                 </small>
               </div>
             )}
-            {action === 'merge' && (
+            {action === 'photos' && (
+              <>
+                <label className="pickPdf">
+                  <FolderOpen />
+                  {photos.length
+                    ? photos.length === 1
+                      ? photos[0].name
+                      : photos.length + ' fotos, en el orden elegido'
+                    : 'Elegir fotos JPG o PNG'}
+                  <input
+                    aria-label="Fotos"
+                    type="file"
+                    accept=".jpg,.jpeg,.png"
+                    multiple
+                    onChange={(e) => setPhotos(Array.from(e.target.files ?? []))}
+                  />
+                </label>
+                <div className="segments" role="group" aria-label="Aspecto">
+                  {[
+                    ['color', 'Color'],
+                    ['gray', 'Grises'],
+                    ['bw', 'Blanco y negro'],
+                    ['original', 'Original'],
+                  ].map(([id, label]) => (
+                    <button key={id} aria-pressed={photoMode === id} onClick={() => setPhotoMode(id)}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <div className="segments" role="group" aria-label="Tamaño de página">
+                  {[
+                    ['a4', 'A4'],
+                    ['letter', 'Carta'],
+                    ['fit', 'Como la foto'],
+                  ].map(([id, label]) => (
+                    <button key={id} aria-pressed={photoSize === id} onClick={() => setPhotoSize(id)}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <label className="checkRow">
+                  <input type="checkbox" checked={crop} onChange={(e) => setCrop(e.target.checked)} />
+                  Recortar y enderezar la hoja
+                </label>
+                <small>
+                  Si no se distingue bien la hoja, la foto se usa entera. Original deja la foto sin limpiar, útil para
+                  fotos que no son documentos.
+                </small>
+              </>
+            )}
+            {(action === 'merge' || action === 'photos') && (
               <label>
                 Insertar después de la página
                 <input

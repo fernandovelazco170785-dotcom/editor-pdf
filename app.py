@@ -458,10 +458,13 @@ def tools():
     specs = json.load(request.files["pages"])
     extra = request.files.get("extra")
     options = json.loads(request.form["options"])
+    extra = extra.read() if extra else None
+    if request.form["action"] == "photos":
+        import scan_photos
+        extra = scan_photos.photos_to_pdf([photo.read() for photo in request.files.getlist("photo")], options)
     with LOCK:
         data = export_pdf(session, specs)
-        result = pdf_tools.process(data, request.form["action"], options,
-                                   extra.read() if extra else None, session.password)
+        result = pdf_tools.process(data, request.form["action"], options, extra, session.password)
         if isinstance(result, dict):
             return jsonify(result)
         if request.form["action"] == "split":

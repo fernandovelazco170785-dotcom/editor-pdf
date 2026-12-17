@@ -117,6 +117,7 @@ Las operaciones se aplican a la edición actual. Para trabajar con un intervalo 
 | Herramienta | Qué hace |
 |---|---|
 | Unir PDF | Añade otro PDF al final o después de la página que indiques (0 lo pone al principio). |
+| Fotos a PDF | Convierte fotos JPG o PNG del celular en páginas, en el orden en que las eliges. Busca la hoja en cada foto, la recorta y la endereza, y quita las sombras del papel en color, grises o blanco y negro. Si no distingue bien la hoja, usa la foto entera. Las páginas pueden ser A4, Carta o del tamaño de la foto. Sobre un PDF nuevo en blanco, las fotos lo reemplazan; en otro documento se insertan después de la página que indiques. |
 | Extraer páginas | Genera un PDF con las páginas elegidas, en el orden indicado. |
 | Dividir PDF | Corta el documento en varios PDF, cada cierta cantidad de páginas o por partes separadas con punto y coma (`1-3; 4-6`), y los descarga juntos en un ZIP. El documento abierto no cambia. Los PDF protegidos conservan su contraseña en cada parte. |
 | Girar páginas | Cambia la orientación de las hojas en pasos de 90°. |
