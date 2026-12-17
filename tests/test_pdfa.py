@@ -32,10 +32,15 @@ def _with_font(font):
 class TestPdfa(unittest.TestCase):
     @unittest.skipUnless(FONT, "sin una fuente TrueType en el sistema")
     def test_text_document_becomes_valid_pdfa_and_keeps_its_text(self):
-        result = pdfa_export.convert(_with_font(FONT), encrypted=False)
+        original = _with_font(FONT)
+        result = pdfa_export.convert(original, encrypted=False)
         self.assertEqual(pdfa_export.check(result), [])
-        with fitz.open("pdf", result) as doc:
-            self.assertIn("Informe de evaluación", doc[0].get_text())
+        with fitz.open("pdf", original) as before, fitz.open("pdf", result) as doc:
+            text = doc[0].get_text()
+            # Arial de Windows comparte el glifo del espacio con el espacio duro (U+00A0),
+            # y MuPDF puede leerlo así. Lo que importa es que la copia conserve el texto tal cual.
+            self.assertEqual(text, before[0].get_text())
+            self.assertIn("Informe de evaluación", text.replace("\xa0", " "))
             self.assertIn("pdfaid", doc.get_xml_metadata())
 
     def test_non_embedded_fonts_are_refused_with_a_plain_reason(self):
