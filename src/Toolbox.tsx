@@ -147,6 +147,9 @@ type SignatureCheck = {
   expires: string | null
   expired: boolean
   timestamp: boolean
+  changed_pages: number[] | null
+  pages_before: number | null
+  pages_after: number | null
 }
 const when = (iso: string | null) =>
   iso
@@ -154,10 +157,31 @@ const when = (iso: string | null) =>
     : 'sin fecha'
 function verdict(s: SignatureCheck): [string, 'good' | 'warn' | 'bad'] {
   if (s.covers === 'unreadable' || s.covers === 'unknown') return ['No se pudo revisar esta firma', 'bad']
-  if (!s.intact || !s.valid || s.covers === 'changed' || s.covers === 'partial')
+  if (!s.intact) return ['No válida: se alteró el contenido que se firmó', 'bad']
+  if (!s.valid) return ['No válida: la firma no corresponde a este documento', 'bad']
+  if (s.covers === 'changed' || s.covers === 'partial') {
+    if (s.changed_pages && !s.changed_pages.length && s.pages_before === s.pages_after)
+      return ['Firma intacta, pero después cambiaron datos internos del archivo', 'warn']
     return ['No válida: el documento cambió después de firmarse', 'bad']
+  }
   if (!s.trusted) return ['Documento intacto, pero Windows no reconoce a la entidad que emitió el certificado', 'warn']
   return ['Firma válida', 'good']
+}
+// Qué páginas se ven distintas que cuando se firmó.
+function pagesNote(s: SignatureCheck) {
+  const notes: string[] = []
+  if (s.pages_before !== null && s.pages_after !== null && s.pages_before !== s.pages_after)
+    notes.push(`Al firmarse tenía ${s.pages_before} páginas; ahora tiene ${s.pages_after}.`)
+  const pages = s.changed_pages || []
+  if (pages.length)
+    notes.push(
+      (pages.length === 1 ? 'Cambió después de esta firma: página ' : 'Cambiaron después de esta firma: páginas ') +
+        pages.join(', ') +
+        '.',
+    )
+  else if (s.changed_pages && s.covers !== 'revision' && !notes.length)
+    notes.push('Las páginas se ven igual que cuando se firmó.')
+  return notes
 }
 const later = {
   validation: 'datos para validar la firma a largo plazo',
@@ -608,6 +632,9 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
                       {s.covers === 'revision' && later[s.changes] && (
                         <span>Después se añadieron {later[s.changes]}, cambios que la firma permite.</span>
                       )}
+                      {pagesNote(s).map((line) => (
+                        <span key={line}>{line}</span>
+                      ))}
                       {s.expired && (
                         <span>
                           El certificado venció el {when(s.expires)}. Si se firmó antes, la firma sigue siendo de esa

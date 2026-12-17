@@ -141,6 +141,33 @@ def _no_signatures(reader, data: bytes) -> NoSignatures:
     return NoSignatures("Este PDF no tiene firmas digitales.", details)
 
 
+MAX_COMPARED_PAGES = 400
+
+
+def _page_print(page):
+    """Huella de lo que se ve en la página, sin anotaciones (los sellos de otras firmas no cuentan)."""
+    pix = page.get_pixmap(dpi=40, annots=False)
+    return pix.width, pix.height, pix.samples, page.get_text()
+
+
+def changed_pages(data: bytes, signed_end: int):
+    """Páginas (desde 1) que se ven distintas que en la versión firmada, o None si no se pudo comparar.
+
+    La versión firmada está dentro del mismo archivo: son sus primeros signed_end bytes.
+    """
+    import pymupdf as fitz
+
+    try:
+        with fitz.open("pdf", data[:signed_end]) as before, fitz.open("pdf", data) as after:
+            if len(before) + len(after) > MAX_COMPARED_PAGES:
+                return None
+            pages = [n + 1 for n in range(min(len(before), len(after)))
+                     if _page_print(before[n]) != _page_print(after[n])]
+            return {"changed": pages, "before": len(before), "after": len(after)}
+    except Exception:
+        return None
+
+
 def verify_pdf(data: bytes, trust_roots=None) -> list[dict]:
     """Revisa cada firma: si el documento cambió, quién firmó, cuándo y si la entidad emisora es de confianza.
 
@@ -170,7 +197,8 @@ def verify_pdf(data: bytes, trust_roots=None) -> list[dict]:
     for sig in embedded:
         item = {"field": sig.field_name or "", "signer": "", "issuer": "", "signed": None, "reason": "",
                 "location": "", "intact": False, "valid": False, "trusted": False, "covers": "unknown",
-                "changes": "", "expires": None, "expired": False, "timestamp": False}
+                "changes": "", "expires": None, "expired": False, "timestamp": False,
+                "changed_pages": None, "pages_before": None, "pages_after": None}
         try:
             info = sig.sig_object
             item["reason"] = str(info.get("/Reason", "") or "")[:200]
@@ -193,6 +221,13 @@ def verify_pdf(data: bytes, trust_roots=None) -> list[dict]:
                                    "ANNOTATIONS": "annotations"}.get(level, "other") if level != "NONE" else ""
             else:
                 item["covers"] = "partial"
+            if item["covers"] in ("changed", "partial", "revision"):
+                byte_range = sig.sig_object["/ByteRange"]
+                start, length = int(byte_range[2]), int(byte_range[3])
+                diff = changed_pages(data, start + length)
+                if diff:
+                    item.update(changed_pages=diff["changed"], pages_before=diff["before"],
+                                pages_after=diff["after"])
         except Exception:
             item["covers"] = "unreadable"
         results.append(item)

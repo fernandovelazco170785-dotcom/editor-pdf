@@ -128,11 +128,33 @@ class TestVerify(unittest.TestCase):
         self.assertTrue(changed["intact"])
         self.assertEqual(changed["covers"], "changed")
         self.assertEqual(changed["changes"], "other")
+        # Dice qué página se ve distinta que cuando se firmó.
+        self.assertEqual(changed["changed_pages"], [1])
+        self.assertEqual((changed["pages_before"], changed["pages_after"]), (2, 2))
         # Una segunda firma es un cambio permitido para la primera.
         twice = signing.sign_pdf(self.signed, self.pfx, "clave-2026")
         first, second = signing.verify_pdf(twice, [self.root])
         self.assertEqual(first["covers"], "revision")
+        self.assertEqual(first["changed_pages"], [])
         self.assertEqual(second["covers"], "all")
+        self.assertIsNone(second["changed_pages"])
+
+    def test_names_the_page_edited_after_signing(self):
+        """Un texto cambiado en la página 2 después de firmar, guardado al final del archivo."""
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "firmado.pdf"
+            path.write_bytes(self.signed)
+            with fitz.open(path) as doc:
+                doc[1].insert_text((60, 200), "Nota: 3", fontsize=12)
+                doc.saveIncr()
+            data = path.read_bytes()
+        self.assertTrue(data.startswith(self.signed))
+        [changed] = signing.verify_pdf(data, [self.root])
+        self.assertTrue(changed["intact"])
+        self.assertIn(changed["covers"], ("changed", "partial"))
+        self.assertEqual(changed["changed_pages"], [2])
 
     def test_refuses_unsigned_and_damaged_files(self):
         with self.assertRaisesRegex(ValueError, "no tiene firmas") as caught:
