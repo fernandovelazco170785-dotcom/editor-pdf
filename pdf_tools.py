@@ -387,6 +387,9 @@ def process(data: bytes, action: str, options: dict, extra: bytes | None = None,
                 if type(after) is not int or not 0 <= after <= len(doc):
                     raise ValueError(f"Indica una posición del 0 al {len(doc)} para insertar el PDF.")
                 doc.insert_pdf(other, start_at=after if after < len(doc) else -1)
+        elif action == "pdfa":
+            import pdfa_export
+            return pdfa_export.convert(data, encrypted, options.get("mode", "text"), password)
         elif action == "split":
             return _split(data, password, encrypted, options, len(doc))
         elif action == "protect":

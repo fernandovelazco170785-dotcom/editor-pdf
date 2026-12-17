@@ -22,6 +22,7 @@ subprocess.run([
     "--name", f"Pliego {version}", "--icon", str(icon), "--specpath", "build",
     "--collect-submodules", "fontTools.ttLib.tables",
     "--collect-submodules", "pyhanko", "--collect-submodules", "pyhanko_certvalidator",
+    "--collect-submodules", "pikepdf.pdfa", "--collect-data", "pikepdf", "--collect-data", "jsonschema_specifications",
     "--add-data", f"{root / 'web'};web",
     "--add-data", f"{root / 'assets' / 'demo.pdf'};assets",
     "--add-data", f"{root / 'assets' / 'estructura.pdf'};assets",

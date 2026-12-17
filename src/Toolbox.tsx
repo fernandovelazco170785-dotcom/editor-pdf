@@ -27,6 +27,7 @@ import {
   ShieldQuestion,
   Split,
   Images,
+  Archive,
 } from 'lucide-react'
 import { api, prepareDoc, save, spec, type Doc, type Sheet } from './model'
 import { canSaveToDisk, kindFor, pickToSave, writeFile } from './files'
@@ -93,6 +94,13 @@ const tools = [
     'firmado',
   ],
   ['compress', 'Comprimir PDF', 'Optimiza el tamaño de las imágenes.', FileDown, 'Comprimido'],
+  [
+    'pdfa',
+    'Guardar en PDF/A',
+    'Guarda una copia en PDF/A-2b, el formato de archivo a largo plazo que piden muchos trámites. Pliego valida la copia antes de entregarla.',
+    Archive,
+    'PDF-A',
+  ],
   ['compare', 'Comparar versiones', 'Revisa las diferencias de texto por página.', FileDiff, 'Comparación'],
   [
     'verify',
@@ -119,6 +127,7 @@ const groups: Record<Action, string> = {
   protect: 'fileAction',
   sign: 'fileAction',
   compress: 'fileAction',
+  pdfa: 'fileAction',
   compare: 'readAction',
   verify: 'readAction',
   txt: 'readAction',
@@ -229,6 +238,7 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
   const [password, setPassword] = useState(''),
     [repeat, setRepeat] = useState('')
   const [checks, setChecks] = useState<SignatureCheck[]>()
+  const [archiveMode, setArchiveMode] = useState('text')
   const [photos, setPhotos] = useState<File[]>([]),
     [photoMode, setPhotoMode] = useState('color'),
     [photoSize, setPhotoSize] = useState('a4'),
@@ -240,7 +250,7 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
     [done, setDone] = useState('')
   const item = tools.find((t) => t[0] === action)!
   const Icon = item[3]
-  const canApply = !['txt', 'compare', 'sign', 'verify', 'split'].includes(action)
+  const canApply = !['txt', 'compare', 'sign', 'verify', 'split', 'pdfa'].includes(action)
   const text =
     action === 'txt'
       ? pages
@@ -370,7 +380,14 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
           opacity,
           password: action === 'protect' ? password : undefined,
           after: action === 'merge' || action === 'photos' ? +after : undefined,
-          mode: action === 'split' ? splitMode : action === 'photos' ? photoMode : undefined,
+          mode:
+            action === 'split'
+              ? splitMode
+              : action === 'photos'
+                ? photoMode
+                : action === 'pdfa'
+                  ? archiveMode
+                  : undefined,
           size: action === 'photos' ? photoSize : undefined,
           crop: action === 'photos' ? crop : undefined,
           header,
@@ -422,6 +439,10 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
         return
       }
       save(blob, name + '.pdf')
+      if (action === 'pdfa') {
+        setDone('Copia PDF/A validada · ' + kb(blob.size))
+        return
+      }
       const previous = Number(res.headers.get('X-Original-Size'))
       setDone(
         action === 'compress'
@@ -850,6 +871,23 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
                 <small>Usa intervalos como 1-3, 5. Deja el campo vacío para incluir todas.</small>
               </label>
             )}
+            {action === 'pdfa' && (
+              <>
+                <div className="segments" role="group" aria-label="Cómo guardar">
+                  <button aria-pressed={archiveMode === 'text'} onClick={() => setArchiveMode('text')}>
+                    Conservar el texto
+                  </button>
+                  <button aria-pressed={archiveMode === 'image'} onClick={() => setArchiveMode('image')}>
+                    Como imagen
+                  </button>
+                </div>
+                <small>
+                  {archiveMode === 'text'
+                    ? 'El texto se puede buscar y copiar. Si el documento usa fuentes que no van dentro del archivo o tiene formularios, Pliego te dirá por qué no se puede y no entregará una copia dudosa.'
+                    : 'Cada página se guarda como imagen a 200 ppp. Siempre cumple PDF/A, pero el texto ya no se puede buscar ni copiar.'}
+                </small>
+              </>
+            )}
             {action === 'split' && (
               <>
                 <div className="segments" role="group" aria-label="Cómo dividir">
@@ -1031,7 +1069,11 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
                   Copiar texto
                 </button>
               ) : (
-                <button className="primary" disabled={busy} onClick={() => run(action !== 'split')}>
+                <button
+                  className="primary"
+                  disabled={busy}
+                  onClick={() => run(action !== 'split' && action !== 'pdfa')}
+                >
                   {busy ? <LoaderCircle className="spin" /> : <Check />}
                   {action === 'compare'
                     ? 'Comparar ahora'
@@ -1041,7 +1083,9 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
                         ? 'Revisar firmas'
                         : action === 'split'
                           ? 'Dividir y descargar'
-                          : 'Aplicar al PDF'}
+                          : action === 'pdfa'
+                            ? 'Guardar copia PDF/A'
+                            : 'Aplicar al PDF'}
                 </button>
               )}
             </div>

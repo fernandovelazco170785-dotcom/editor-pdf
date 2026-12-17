@@ -5,7 +5,7 @@ waitress==3.0.2
 fonttools==4.60.1
 numpy==2.2.6
 opencv-python-headless==4.12.0.88
-pikepdf==10.18.4
+pikepdf[pdfa]==10.18.4
 python-docx==1.2.0
 openpyxl==3.1.5
 pyHanko==0.38.2
