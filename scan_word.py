@@ -13,6 +13,7 @@ Solo se arman como tabla las que tienen líneas dibujadas.
 """
 
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
 import io
 import re
 from statistics import median
@@ -27,6 +28,8 @@ from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import nsdecls, qn
 from docx.shared import Pt, RGBColor
 from PIL import Image
+
+import ocr_es
 
 FONT = "Arial"
 LEADING = 1.15  # alto de renglón de Arial en interlineado sencillo
@@ -571,7 +574,10 @@ def _continues(p, line, left, right, width):
     # El renglón anterior tiene que llegar al margen derecho: si se cortó antes, ahí acabó el párrafo.
     if right - last.rect.x1 > .1 * width:
         return False
-    if line.bold != last.bold and (line.bold or last.bold) and len(line.words) > 2 and len(last.words) > 2:
+    # Un título en negrita y el texto normal que sigue son párrafos distintos. Si un
+    # renglón tiene solo unas palabras en negrita, la negrita sigue dentro del párrafo.
+    plain = lambda l: not any(w.bold for w in l.words)  # noqa: E731
+    if ((line.bold and plain(last)) or (last.bold and plain(line))) and len(line.words) > 2 and len(last.words) > 2:
         return False
     x = line.rect.x0
     if len(p.lines) > 1:
@@ -877,7 +883,7 @@ def _numbering(document, group, size):
     xml = (
         f'<w:abstractNum {nsdecls("w")} w:abstractNumId="{abstract_id}">'
         '<w:multiLevelType w:val="singleLevel"/>'
-        f'<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="{fmt}"/>'
+        f'<w:lvl w:ilvl="0"><w:start w:val="{group.get("start", 1)}"/><w:numFmt w:val="{fmt}"/>'
         f'<w:lvlText w:val="{text}"/><w:lvlJc w:val="left"/>'
         f'<w:pPr><w:tabs><w:tab w:val="num" w:pos="{left}"/></w:tabs>'
         f'<w:ind w:left="{left}" w:hanging="{hanging}"/></w:pPr>'
@@ -923,13 +929,55 @@ def _anchor(groups, item, x):
     return None if best is None else best - x
 
 
+def _begun(prev, item, x):
+    """El número anterior a este, escrito después de una tabulación en el párrafo de arriba."""
+    for part in prev.lines[0].parts[1:]:
+        word = part[0]
+        if abs(word.rect.x0 - x) > 9:
+            continue
+        for kind in item["kinds"]:
+            if kind[0] in ("arrow", "dot") or kind[4]:
+                continue
+            if any(_key(k) == _key(kind) and k[3] == kind[3] - 1 for k in _candidates(word.text)):
+                return kind
+    return None
+
+
+def _align_first(prev, x, text, left):
+    """El "1)" de "Anexos :  1) ..." lleva su texto a la misma altura que el de "2)"."""
+    parts = prev.lines[0].parts
+    for k, part in enumerate(parts[1:], 1):
+        if abs(part[0].rect.x0 - x) > 9:
+            continue
+        if len(part) > 1 and part[1].rect.x0 - part[0].rect.x1 < 3 * prev.size and part[1].rect.x0 < text + 9:
+            parts[k:k + 1] = [part[:1], part[1:]]
+            prev.tabs.insert(min(k, len(prev.tabs)), text - left)
+        return
+
+
+def _after(p, prev, left):
+    """Un "b." seguido de un espacio común, debajo de "Referencia:  a. ...": es la lista de arriba."""
+    first = p.lines[0]
+    head = first.parts[0]
+    kinds = _candidates(head[0].text)
+    if not kinds or len(head) < 2 or not any(c.isalnum() for c in head[1].text):
+        return None
+    kind = _begun(prev, dict(kinds=kinds), head[0].rect.x0)
+    if not kind:
+        return None
+    first.parts[0:1] = [head[:1], head[1:]]
+    p.tabs = [head[1].rect.x0 - left] + p.tabs
+    return dict(x=head[0].rect.x0, text=head[1].rect.x0, kinds=[kind], bold=head[0].bold, word=head[0])
+
+
 def _lists(document, paragraphs, left, size):
     """Numeración y viñetas como listas de Word que siguen solas al escribir.
 
     Una lista sigue mientras el número siguiente aparece a la misma altura de margen,
     aunque haya párrafos sin número en medio o salte de hoja. Termina cuando un párrafo
-    empieza más afuera, o cuando a su altura empieza otra lista del mismo tipo. Solo se vuelve lista de Word la que empieza en
-    1 (o en viñeta): una "b." suelta después de "Referencia: a." queda como está.
+    empieza más afuera, o cuando a su altura empieza otra lista del mismo tipo. Se vuelve
+    lista de Word la que empieza en 1 (o en viñeta), y la que empezó en el párrafo de
+    arriba después de una tabulación: "Anexos :  1) ..." y debajo "2)" sigue con 2, 3...
     """
     groups = document.__dict__.setdefault("pliego_lists", [])
     tol = 9.0
@@ -937,7 +985,11 @@ def _lists(document, paragraphs, left, size):
     # El escáner corre cada hoja distinto: el primer número de la hoja que sigue una
     # lista de antes dice cuánto se corrió.
     offset = next((o for p, item in found if item and (o := _anchor(groups, item, item["x"] - left)) is not None), 0.0)
+    before = None
     for p, item in found:
+        prev, before = before, p
+        if not item and prev is not None:
+            item = _after(p, prev, left)
         x = (item["x"] if item else min(l.rect.x0 for l in p.lines)) - left + offset
         # Lo que empieza más afuera cierra las listas de más adentro.
         groups[:] = [g for g in groups if g["x"] <= x + tol]
@@ -960,12 +1012,17 @@ def _lists(document, paragraphs, left, size):
                 break
         if group is None:
             starts = [k for k in item["kinds"] if k[3] in (0, 1)]
+            # "Anexos :  1) ..." y debajo "2)": la lista empezó dentro del párrafo de arriba.
+            begun = None if starts or prev is None else _begun(prev, item, x - offset + left)
+            if begun:
+                starts = [begun]
+                _align_first(prev, item["x"], item["text"], left)
             kind = starts[0] if starts else item["kinds"][0]
             # Una lista nueva del mismo tipo a la misma altura reemplaza a la anterior.
             groups[:] = [g for g in groups if abs(g["x"] - x) > tol or g["key"] != _key(kind)]
             group = dict(key=_key(kind), x=x, value=kind[3], bold=item["bold"], num=None,
                          indent=item["text"] - left, first=item["x"] - left,
-                         maybe={_key(k) for k in starts} - {_key(kind)})
+                         maybe={_key(k) for k in starts} - {_key(kind)}, start=max(1, kind[3]))
             if starts:
                 group["num"] = _numbering(document, group, size)
             groups.append(group)
@@ -1081,8 +1138,21 @@ def _footer(page, scan, regions, lines):
             best, cut = gap, i
     if start == 0 and lines and lines[0].rect.y0 > .84 * height:
         cut = 0
-    footer, body = lines[cut:], lines[:cut]
+    # El pie va en letra más chica que el cuerpo. Si el hueco mayor quedó antes de un
+    # renglón de cuerpo (un punto "a." al final de la hoja), el pie empieza en el hueco
+    # antes de la letra chica, y ese renglón sigue siendo texto. Una firma con su nombre
+    # (más a la derecha y en letra algo menor) sí va con el pie, como imagen.
+    body_size = median([l.size for l in lines] or [11])
+    small = [i for i in range(max(start, 1), len(lines)) if lines[i].size < .85 * body_size
+             and lines[i].rect.y0 - max(l.rect.y1 for l in lines[:i]) >= .5 * lines[i].size]
     low = [r for r in regions if r.rect.y0 > .86 * height]
+    if cut < len(lines) and lines[cut].size >= .92 * body_size and lines[cut].rect.x0 < .4 * page.rect.width:
+        if small:
+            cut = max(small, key=lambda i: lines[i].rect.y0 - max(l.rect.y1 for l in lines[:i]))
+        elif low and min(r.rect.y0 for r in low) >= max(l.rect.y1 for l in lines) - 1:
+            # El pie quedó entero como imagen: todo el texto de encima es cuerpo.
+            cut = len(lines)
+    footer, body = lines[cut:], lines[:cut]
     if not footer and not low:
         return regions, lines, None
     band = _union([l.rect for l in footer] + [r.rect for r in low])
@@ -1149,6 +1219,10 @@ def write(document, page, segments, number):
     scan = _Scan(page)
     lines = _lines(segments)
     _styles(lines, scan)
+    # Lo que el OCR leyó mal ("Esperanzay", "llícito"), con las palabras de todo el documento.
+    counts = document.__dict__.get("pliego_words") or ocr_es.vocabulary(l.text for l in lines)
+    for line in lines:
+        ocr_es.fix_words(line.words, counts)
     scan.base = median([w.stroke / l.size for l in lines for w in l.words
                         if w.stroke and sum(c.isalpha() for c in w.text) >= 3] or [0])
     tables = [(meta["rect"], meta, rows) for _, kind, rows, *rest in segments
@@ -1199,12 +1273,24 @@ def write(document, page, segments, number):
     bottom = page.rect.height - foot.y0 + 2 if foot else 14
     section.bottom_margin = Pt(max(12.0, round(bottom, 1)))
 
+    # Renglones centrados al tope de la hoja (el lema del año, por ejemplo): si se repiten
+    # en otras hojas, al final van al encabezado de Word.
+    head = []
+    for _, kind, value in flow[:3]:
+        if kind != "text" or value.align != "center" or value.number or _top(value) > .2 * page.rect.height:
+            break
+        head.append(value)
+    if len(head) == len(flow):
+        head = []
+    written = []
     first_paragraph, previous, last_paragraph = None, None, None
     for y, kind, value in flow:
         if kind == "text":
             before = 0.0 if previous is None else _top(value) - CAP * value.size - previous
             last_paragraph = _write_paragraph(document, value, left, right, single, before, page.rect.width)
-            first_paragraph = first_paragraph or last_paragraph
+            written.append(last_paragraph)
+            if value not in head:
+                first_paragraph = first_paragraph or last_paragraph
             previous = _bottom(value, single)
         else:
             meta, rows = value
@@ -1216,11 +1302,53 @@ def write(document, page, segments, number):
             _write_table(document, meta, rows, scan, left, body_size)
             last_paragraph = None
             previous = meta["rect"].y1
+            written.append(None)
     for rows in loose_tables:
         _write_table(document, {}, rows, scan, left, body_size)
     if first_paragraph is None:
-        first_paragraph = document.add_paragraph()
+        first_paragraph = written[0] if written and written[0] is not None else document.add_paragraph()
+    if head and written[len(head)] is not None:
+        after = flow[len(head)][2]
+        document.__dict__.setdefault("pliego_heads", []).append(dict(
+            section=len(document.sections) - 1, paragraphs=written[:len(head)], next=written[len(head)],
+            text=" ".join(" ".join(l.text for l in p.lines) for p in head),
+            top=_top(head[0]) - CAP * head[0].size, body=_top(after) - CAP * after.size))
 
     order = number * 100
     for n, region in enumerate(sorted(regions, key=lambda r: (r.rect.y0, r.rect.x0))):
         _float(first_paragraph, _crop(page, scan, region, lines), region.rect, order + n)
+
+
+def _plain(text):
+    return re.sub(r"[^a-z0-9ñ]+", " ", text.lower().translate(str.maketrans("áéíóúü", "aeiouu"))).strip()
+
+
+def finish(document):
+    """Lo que se repite al tope de varias hojas va al encabezado de Word de cada una.
+
+    Así el lema del año o el nombre de la oficina queda una vez por hoja, fuera del
+    texto, como en el original, y no se mueve al editar el cuerpo.
+    """
+    heads = document.__dict__.pop("pliego_heads", [])
+    repeated = [h for h in heads
+                if any(o["section"] != h["section"]
+                       and SequenceMatcher(None, _plain(h["text"]), _plain(o["text"])).ratio() > .8 for o in heads)]
+    sections = document.sections
+    for h in repeated:
+        section = sections[h["section"]]
+        header = section.header._element
+        for old in list(header):
+            if old.tag in (qn("w:p"), qn("w:tbl")):
+                header.remove(old)
+        for paragraph in h["paragraphs"]:
+            header.append(paragraph._p)
+        h["paragraphs"][0].paragraph_format.space_before = Pt(0)
+        section.header_distance = Pt(max(6.0, round(h["top"], 1)))
+        section.top_margin = Pt(max(12.0, round(h["body"], 1)))
+        h["next"].paragraph_format.space_before = Pt(0)
+
+
+def vocabulary(document, segments):
+    """Las palabras de todo el documento, para corregir el OCR de cada hoja con ellas."""
+    texts = [value.get("text") for _, kind, value, *_ in segments if kind == "text"]
+    document.__dict__["pliego_words"] = ocr_es.vocabulary(texts)

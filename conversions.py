@@ -301,13 +301,20 @@ def convert(doc, req):
     if kind == "xlsx":
         book = Workbook()
         book.remove(book.active)
+    ready = {}
+    if kind == "docx" and not layout:
+        # Primero se lee todo: las palabras del documento entero ayudan a corregir el OCR.
+        for i in indices:
+            recognized = bool(req.get("pages") and req["pages"][i].get("ocr"))
+            ready[i] = _segments(doc[i], req["content"][i], True, recognized)
+        scan_word.vocabulary(word, [s for segments in ready.values() for s in segments])
     for n, i in enumerate(indices):
         page = doc[i]
         if layout:
             _word_page(word, page, n > 0)
             continue
         recognized = bool(req.get("pages") and req["pages"][i].get("ocr"))
-        segments = _segments(page, req["content"][i], kind == "docx", recognized)
+        segments = ready.pop(i) if i in ready else _segments(page, req["content"][i], kind == "docx", recognized)
         if kind == "docx":
             _word(word, page, segments, n)
         elif kind == "xlsx":
@@ -320,6 +327,7 @@ def convert(doc, req):
             text += "\n".join(lines) if lines else "[Sin texto reconocido]"
             out.write(text.encode("utf-8"))
     if kind == "docx":
+        scan_word.finish(word)
         word.save(out)
     if kind == "xlsx":
         book.save(out)

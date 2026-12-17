@@ -231,5 +231,131 @@ class ScanListsTest(unittest.TestCase):
         self.assertEqual(marks[0][1:], ("upperRoman", "%1."))
 
 
+MOTTO = ("“Decenio de la Igualdad de Oportunidades para mujeres y hombres”",
+         "“Año de la Esperanza y el Fortalecimiento de la Democracia”")
+
+
+_FONTS = {"helv": fitz.Font("helv"), "hebo": fitz.Font("hebo")}
+
+
+def _line(page, x, y, runs, width=None, size=11):
+    """Escribe un renglón de palabras (texto, fuente); con width lo justifica a ese ancho."""
+    words = [(w, _FONTS[font]) for text, font in runs for w in text.split()]
+    lengths = [font.text_length(w, size) for w, font in words]
+    space = _FONTS["helv"].text_length(" ", size)
+    if width:
+        space = (width - sum(lengths)) / max(1, len(words) - 1)
+    writer = fitz.TextWriter(page.rect)
+    for (word, font), length in zip(words, lengths):
+        writer.append((x, y), word, font=font, fontsize=size)
+        x += length + space
+    writer.write_text(page)
+
+
+def _office():
+    """Dos hojas de oficio con el lema arriba, "Anexos :  1) ...", negrita a media frase
+    y un punto "a." justo encima del pie de página."""
+    doc = fitz.open()
+    for n in range(2):
+        page = doc.new_page(width=595, height=842)
+        page.draw_rect(fitz.Rect(60, 30, 330, 62), color=None, fill=(.25, .35, .6))
+        for k, text in enumerate(MOTTO):
+            width = fitz.get_text_length(text, "helv", 10)
+            page.insert_text(((595 - width) / 2, 84 + 12 * k), text, fontsize=10)
+        if n == 0:
+            _line(page, 60, 140, [("Referencia:", "helv")])
+            _line(page, 130, 140, [("a. Directiva General de la oficina del año 2026.", "helv")])
+            _line(page, 130, 155, [("b. Directiva de evaluación de la oficina del año 2026.", "helv")])
+            _line(page, 60, 180, [("Anexos", "helv")])
+            _line(page, 112, 180, [(":", "helv")])
+            _line(page, 130, 180, [("1)", "helv")])
+            _line(page, 148, 180, [("Informe de la visita de los alumnos.", "helv")])
+            for k, text in enumerate(["Organización del personal de la oficina.", "Programa de actividades del ejercicio."]):
+                _line(page, 130, 195 + 15 * k, [(f"{k + 2})", "helv")])
+                _line(page, 148, 195 + 15 * k, [(text, "helv")])
+            _line(page, 60, 250, [("Del análisis de los programas presupuestales se evidencia que", "helv"),
+                                  ("existe una brecha entre la", "hebo")], 475)
+            _line(page, 60, 265, [("responsabilidad operacional asignada a las fuerzas armadas en la zona y los recursos", "hebo")], 475)
+            _line(page, 60, 280, [("identificados,", "hebo"), ("lo que podría comprometer la continuidad.", "helv")])
+            _line(page, 60, 310, [("Los alumnosy los docentes viajaron juntos ayer a la ciudad. Los alumnos expusieron y los", "helv")], 475)
+            _line(page, 60, 325, [("alumnos presentaron su informe.", "helv")])
+        else:
+            _line(page, 60, 140, [("Las tareas encomendadas a los grupos de trabajo fueron las siguientes:", "helv")])
+            for k, text in enumerate([BODY, BODY]):
+                page.insert_textbox(fitz.Rect(60, 160 + 120 * k, 535, 280 + 120 * k), text, fontsize=11,
+                                    align=fitz.TEXT_ALIGN_JUSTIFY)
+            _line(page, 60, 700, [("Las conclusiones de todos los grupos de trabajo del ejercicio aplicativo fueron las siguientes", "helv")], 475)
+            _line(page, 60, 714, [("y se resumen en dos temas:", "helv")])
+            _line(page, 90, 738, [("a.", "helv")])
+            _line(page, 112, 738, [("Grupo 1: Afectación al ambiente y el desarrollo sostenido de la zona de estudio del", "helv")], 423)
+            _line(page, 112, 752, [("comando operacional.", "helv")])
+        page.insert_text((60, 772), "Calle Falsa 123 - Lima", fontsize=7)
+        page.insert_text((60, 781), "Central telefónica 251-8294", fontsize=7)
+    return doc
+
+
+def _start(paragraph):
+    """Desde qué número empieza la lista de Word de un párrafo."""
+    num = paragraph._p.pPr.numPr
+    numbering = paragraph.part.numbering_part.element
+    concrete = next(n for n in numbering.findall(qn("w:num")) if n.get(qn("w:numId")) == str(num.numId.val))
+    abstract_id = concrete.find(qn("w:abstractNumId")).get(qn("w:val"))
+    abstract = next(a for a in numbering.findall(qn("w:abstractNum")) if a.get(qn("w:abstractNumId")) == abstract_id)
+    return int(abstract.find(qn("w:lvl")).find(qn("w:start")).get(qn("w:val")))
+
+
+class ScanOfficeTest(unittest.TestCase):
+    """Encabezado de Word, párrafos con negrita, listas que empiezan en "Anexos :" y pie."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.word, _ = _convert(_scan_of(_office()))
+        cls.texts = [p.text for p in cls.word.paragraphs]
+
+    def paragraph(self, words):
+        for p in self.word.paragraphs:
+            if words in p.text:
+                return p
+        self.fail(f"no está {words!r} en {self.texts}")
+
+    def test_repeated_motto_goes_to_header(self):
+        self.assertFalse([t for t in self.texts if "Decenio" in t or "Esperanza" in t], self.texts)
+        for section in self.word.sections:
+            header = "\n".join(p.text for p in section.header.paragraphs)
+            self.assertIn("Decenio", header)
+            self.assertIn("Esperanza", header)
+            self.assertGreater(section.top_margin.pt, section.header_distance.pt + 15)
+
+    def test_bold_words_stay_in_paragraph(self):
+        paragraph = self.paragraph("Del análisis")
+        self.assertIn("responsabilidad operacional", paragraph.text)
+        self.assertIn("comprometer", paragraph.text)
+        bold = " ".join(r.text for r in paragraph.runs if r.bold)
+        self.assertIn("brecha", bold)
+        self.assertNotIn("Del análisis", bold)
+
+    def test_list_that_starts_after_a_tab(self):
+        annex = self.paragraph("Anexos")
+        self.assertIsNone(_number(annex))
+        self.assertIn("1)", annex.text)
+        second, third = self.paragraph("Organización del personal"), self.paragraph("Programa de actividades")
+        self.assertEqual(_number(second)[1:], ("decimal", "%1)"))
+        self.assertEqual(_number(second)[0], _number(third)[0])
+        self.assertEqual(_start(second), 2)
+        self.assertTrue(second.text.startswith("Organización"), second.text)
+        letter = self.paragraph("Directiva de evaluación")
+        self.assertEqual(_number(letter)[1:], ("lowerLetter", "%1."))
+        self.assertEqual(_start(letter), 2)
+
+    def test_item_above_footer_stays_text(self):
+        item = self.paragraph("Afectación al ambiente")
+        self.assertEqual(_number(item)[1:], ("lowerLetter", "%1."))
+        self.assertIn("comando operacional", item.text)
+        self.assertFalse([t for t in self.texts if "Calle Falsa" in t])
+
+    def test_joined_words_are_split(self):
+        self.assertIn("alumnos y los docentes", self.paragraph("docentes").text)
+
+
 if __name__ == "__main__":
     unittest.main()

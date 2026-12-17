@@ -45,7 +45,7 @@ Abre la flecha junto a **Exportar PDF** y elige el formato. **Todo el documento*
 
 | Formato | Resultado |
 | --- | --- |
-| Word | Texto y tablas editables, o una imagen por página para conservar el diseño. Un escaneo sale como documento editable con su formato (negritas, justificado, sangrías, viñetas, tablas); membrete, firmas y sellos van como imagen. |
+| Word | Texto y tablas editables, o una imagen por página para conservar el diseño. Un escaneo sale como documento editable con su formato (negritas, justificado, sangrías, numeración y viñetas como listas de Word, tablas); el texto que se repite arriba de cada hoja va en el encabezado, se corrigen errores claros del OCR ("Esperanzay", "llícito") y membrete, firmas y sellos van como imagen. |
 | Excel | Una hoja por página, con tablas detectadas, texto y una imagen de referencia. |
 | PNG o JPG | Una imagen por página. Si seleccionas varias, se agrupan en un ZIP. |
 | TXT | Texto UTF-8 organizado por páginas. |
