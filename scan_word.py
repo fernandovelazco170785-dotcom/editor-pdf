@@ -115,6 +115,7 @@ class Paragraph:
     tabs: list = field(default_factory=list)
     size: float = 11.0
     breaks: bool = False
+    number: object = None  # lista de Word: (numId, posición del número, de la sangría)
 
     @property
     def rect(self):
@@ -705,7 +706,11 @@ def _write_paragraph(target, p, left, right, single, before, page_width):
     fmt.widow_control = False
     for tab in p.tabs:
         fmt.tab_stops.add_tab_stop(Pt(round(max(0, tab), 1)), WD_TAB_ALIGNMENT.LEFT)
-    if p.first < -1.5 and not p.tabs:
+    if p.number:
+        numbering = paragraph._p.get_or_add_pPr().get_or_add_numPr()
+        numbering.get_or_add_ilvl().val = 0
+        numbering.get_or_add_numId().val = p.number
+    elif p.first < -1.5 and not p.tabs:
         fmt.tab_stops.add_tab_stop(Pt(round(p.indent, 1)), WD_TAB_ALIGNMENT.LEFT)
     size = p.size
     color = _color(p.lines[0].color)
@@ -753,6 +758,186 @@ def _sized(paragraphs, body, spread=.18, force=False):
         size = median(l.size for l in p.lines)
         near = abs(size - body) < spread * body
         p.size = body if near or force else _size(size)
+
+
+
+# Listas ------------------------------------------------------------------------------
+
+# Cómo escribe Word cada clase de número: formato y texto del nivel.
+_FORMATS = {"decimal": "decimal", "lower": "lowerLetter", "upper": "upperLetter",
+            "roman": "upperRoman", "lroman": "lowerRoman"}
+_ROMAN = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100}
+# Lo que el OCR suele leer en lugar de una "I" romana: "l", "1", "|".
+_LIKE_I = str.maketrans({"l": "I", "1": "I", "|": "I", "i": "I"})
+
+
+def _roman(text):
+    total, last = 0, 0
+    for c in reversed(text):
+        value = _ROMAN.get(c)
+        if value is None:
+            return None
+        total += -value if value < last else value
+        last = max(last, value)
+    return total if 0 < total < 40 else None
+
+
+def _candidates(text):
+    """Las lecturas posibles de un número de lista: (clase, sufijo, prefijo, valor, dudosa)."""
+    found = []
+    # "1.2" (el OCR a veces lee "1,2"): número de apartado con el del capítulo delante.
+    if m := re.fullmatch(r"(\d{1,2})[.,](\d{1,2})\.?", text):
+        found.append(("sub", "", m[1] + ".", int(m[2]), "," in text))
+        return found
+    m = re.fullmatch(r"([0-9A-Za-z|]{1,4})([.)])", text)
+    if not m:
+        return found
+    body, suffix = m[1], m[2]
+    if body.isdigit() and len(body) <= 2:
+        found.append(("decimal", suffix, "", int(body), False))
+    if len(body) == 1 and body.isalpha():
+        low = body.lower()
+        kind = "lower" if body.islower() else "upper"
+        found.append((kind, suffix, "", ord(low) - 96, False))
+        # El OCR confunde "c." con "C." y "o." con "O.": vale la otra caja si la lista la sigue.
+        found.append(("upper" if kind == "lower" else "lower", suffix, "", ord(low) - 96, True))
+    roman = body.translate(_LIKE_I)
+    if set(roman) <= set("IVXL") and (value := _roman(roman)) and (body.isupper() or set(body) <= set("lI1|")):
+        found.append(("roman", suffix, "", value, roman != body))
+    if set(body) <= set("ivx") and (value := _roman(body.upper())):
+        found.append(("lroman", suffix, "", value, False))
+    return found
+
+
+def _item(p, left):
+    """Número o viñeta con que empieza el párrafo, y dónde está; None si no es de lista."""
+    first = p.lines[0]
+    if first.marker:
+        box, kind = first.marker
+        return dict(x=box.x0, text=first.rect.x0, kinds=[(kind, "", "", 0, False)], bold=False)
+    head = first.parts[0]
+    kinds = _candidates(head[0].text)
+    if not kinds:
+        return None
+    if len(head) > 1:
+        # En un renglón corto el número no queda separado por tabulación, pero sí por
+        # un espacio más ancho que el de entre palabras.
+        if head[1].rect.x0 - head[0].rect.x1 < .7 * first.size:
+            return None
+        first.parts[0:1] = [head[:1], head[1:]]
+        p.tabs = [head[1].rect.x0 - left] + p.tabs
+    elif len(first.parts) < 2:
+        return None
+    # Una raya suelta entre el número y el texto es ruido del escaneo.
+    while len(first.parts) > 2 and not any(c.isalnum() for w in first.parts[1] for c in w.text):
+        first.parts.pop(1)
+        p.tabs = p.tabs[1:]
+    text = first.parts[1]
+    while len(text) > 1 and not any(c.isalnum() for c in text[0].text):
+        text.pop(0)
+        if p.tabs:
+            p.tabs[0] = text[0].rect.x0 - left
+    word = first.parts[0][0]
+    return dict(x=word.rect.x0, text=first.parts[1][0].rect.x0, kinds=kinds, bold=word.bold, word=word)
+
+
+def _key(kind):
+    return kind[:3]
+
+
+def _numbering(document, group, size):
+    """Una lista de Word (abstractNum + num) con la sangría y el número del original."""
+    numbering = document.part.numbering_part.element
+    ids = [int(e.get(qn("w:abstractNumId"))) for e in numbering.findall(qn("w:abstractNum"))]
+    nums = [int(e.get(qn("w:numId"))) for e in numbering.findall(qn("w:num"))]
+    abstract_id, num_id = max(ids, default=0) + 1, max(nums, default=0) + 1
+    kind, suffix, prefix = group["key"]
+    left = round(group["indent"] * 20)
+    hanging = max(0, round((group["indent"] - group["first"]) * 20))
+    font, text, fmt = FONT, "", "bullet"
+    if kind == "arrow":
+        font, text = "Wingdings", "\uf0d8"
+    elif kind == "dot":
+        text = "•"
+    else:
+        fmt = _FORMATS.get(kind, "decimal")
+        text = f"{prefix}%1{suffix}"
+    bold = "<w:b/>" if group["bold"] else ""
+    xml = (
+        f'<w:abstractNum {nsdecls("w")} w:abstractNumId="{abstract_id}">'
+        '<w:multiLevelType w:val="singleLevel"/>'
+        f'<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="{fmt}"/>'
+        f'<w:lvlText w:val="{text}"/><w:lvlJc w:val="left"/>'
+        f'<w:pPr><w:tabs><w:tab w:val="num" w:pos="{left}"/></w:tabs>'
+        f'<w:ind w:left="{left}" w:hanging="{hanging}"/></w:pPr>'
+        f'<w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}" w:cs="{font}"/>{bold}'
+        f'<w:sz w:val="{round(size * 2)}"/></w:rPr></w:lvl></w:abstractNum>'
+    )
+    element = parse_xml(xml)
+    first_num = numbering.find(qn("w:num"))
+    if first_num is not None:
+        first_num.addprevious(element)
+    else:
+        numbering.append(element)
+    numbering.append(parse_xml(f'<w:num {nsdecls("w")} w:numId="{num_id}"><w:abstractNumId w:val="{abstract_id}"/></w:num>'))
+    return num_id
+
+
+def _lists(document, paragraphs, left, size):
+    """Numeración y viñetas como listas de Word que siguen solas al escribir.
+
+    Una lista sigue mientras el número siguiente aparece a la misma altura de margen,
+    aunque haya párrafos sin número en medio o salte de hoja. Termina cuando un párrafo
+    empieza más afuera, o cuando a su altura empieza otra lista del mismo tipo. Solo se vuelve lista de Word la que empieza en
+    1 (o en viñeta): una "b." suelta después de "Referencia: a." queda como está.
+    """
+    groups = document.__dict__.setdefault("pliego_lists", [])
+    tol = 9.0
+    for p in paragraphs:
+        if p.align in ("center", "right") or p.breaks:
+            continue
+        item = _item(p, left)
+        # Desde el margen de la hoja: así una lista sigue igual aunque el escáner corra la hoja.
+        x = (item["x"] if item else min(l.rect.x0 for l in p.lines)) - left
+        # Lo que empieza más afuera cierra las listas de más adentro.
+        groups[:] = [g for g in groups if g["x"] <= x + tol]
+        if not item:
+            continue
+        group, value = None, None
+        for g in groups:
+            if abs(g["x"] - x) > tol:
+                continue
+            for kind in item["kinds"]:
+                if _key(kind) != g["key"]:
+                    continue
+                if kind[0] in ("arrow", "dot") or kind[3] == g["value"] + 1 or kind[4]:
+                    group, value = g, g["value"] + 1
+                    break
+            if group:
+                break
+        if group is None:
+            starts = [k for k in item["kinds"] if k[3] in (0, 1)]
+            kind = starts[0] if starts else item["kinds"][0]
+            # Una lista nueva del mismo tipo a la misma altura reemplaza a la anterior.
+            groups[:] = [g for g in groups if abs(g["x"] - x) > tol or g["key"] != _key(kind)]
+            group = dict(key=_key(kind), x=x, value=kind[3], bold=item["bold"], num=None,
+                         indent=item["text"] - left, first=item["x"] - left)
+            if starts:
+                group["num"] = _numbering(document, group, size)
+            groups.append(group)
+        else:
+            group["value"] = value
+        if group["num"] is None:
+            continue
+        # El número lo pone Word: se quita del texto, con la tabulación que lo seguía.
+        first = p.lines[0]
+        if first.marker:
+            first.marker = None
+        else:
+            first.parts.pop(0)
+            p.tabs = p.tabs[1:]
+        p.indent, p.first = group["indent"], group["first"] - group["indent"]
+        p.number = group["num"]
 
 
 # Tablas --------------------------------------------------------------------------------
@@ -870,11 +1055,35 @@ def _footer(page, scan, regions, lines):
 def _margins(page, lines):
     starts = sorted(l.rect.x0 for l in lines)
     wide = [l.rect.x1 for l in lines if len(l.words) >= 6] or [l.rect.x1 for l in lines]
-    left = starts[max(0, int(len(starts) * .05))] if starts else 72
+    # El margen es donde empieza el renglón más a la izquierda: un título "I." suelto
+    # está en el margen aunque el cuerpo vaya más adentro. Lo que queda muy a la
+    # izquierda del resto es una mancha del escaneo, no texto.
+    usual = starts[max(0, int(len(starts) * .05))] if starts else 72
+    left = min((x for x in starts if x >= usual - 45), default=usual)
     right = float(np.percentile(wide, 90)) if wide else page.rect.width - 72
     left = max(18.0, min(150.0, left))
     right = max(page.rect.width - 150.0, min(page.rect.width - 18.0, right))
     return left, right
+
+
+def _same_margins(document, left, right):
+    """Margen de la hoja y el que lleva en Word, igual para todas las hojas del documento.
+
+    El escáner corre cada hoja unos puntos, y una hoja sin títulos en el margen parece
+    tener el margen más adentro. El borde derecho del texto justificado sí es fijo: con
+    él se sabe cuánto se corrió la hoja, y el margen es el mismo de las otras hojas.
+    Devuelve el margen medido en esta hoja (izquierdo y derecho) y el que va en Word.
+    """
+    seen = document.__dict__.setdefault("pliego_margins", [])
+    for reference in seen:
+        if abs(reference["right"] - right) < 15:
+            shift = right - reference["right"]
+            if left < reference["left"] + shift - 3:
+                reference["left"] = left - shift
+            left = reference["left"] + shift
+            return left, right, reference["left"], reference["right"]
+    seen.append(dict(left=left, right=right))
+    return left, right, left, right
 
 
 def write(document, page, segments, number):
@@ -905,7 +1114,9 @@ def write(document, page, segments, number):
     section = document.sections[0] if number == 0 else document.add_section(WD_SECTION.NEW_PAGE)
     section.page_width, section.page_height = Pt(page.rect.width), Pt(page.rect.height)
     left, right = _margins(page, body or lines)
-    section.left_margin, section.right_margin = Pt(left), Pt(page.rect.width - right)
+    left, right, margin, edge = _same_margins(document, left, right)
+    section.left_margin = Pt(round(margin, 1))
+    section.right_margin = Pt(round(max(12.0, page.rect.width - edge), 1))
     section.header.is_linked_to_previous = False
     section.footer.is_linked_to_previous = False
     section.header_distance = section.footer_distance = Pt(6)
@@ -918,6 +1129,7 @@ def write(document, page, segments, number):
 
     paragraphs = _paragraphs(body, left, right)
     _sized(paragraphs, body_size)
+    _lists(document, paragraphs, left, body_size)
     multi = [_spacing(p, 1.0) for p in paragraphs if len(p.lines) > 1]
     single = median(multi) if multi else 1.0
 

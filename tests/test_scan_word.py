@@ -12,6 +12,7 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 import pymupdf as fitz
 
 import conversions
+from docx.oxml.ns import qn
 
 BODY = (
     "En cumplimiento del plan de trabajo aprobado, la oficina de evaluación revisó los "
@@ -62,6 +63,44 @@ def _scanned(pages=1):
     return fitz.open("pdf", scan.tobytes())
 
 
+def _listed(shift=(0, 6)):
+    """Informe con capítulos "I.", apartados "1.1" y letras "a.", en dos hojas.
+
+    La segunda hoja sale corrida unos puntos, como cuando el escáner la toma torcida.
+    """
+    doc = fitz.open()
+    pages = [
+        [("I.", "Antecedentes:"), ("1.1", BODY), ("1.2", BODY), ("a.", "Primera conclusión del apartado."),
+         ("b.", "Segunda conclusión del apartado.")],
+        [("II.", "Actividades realizadas:"), ("2.1", BODY), ("2.2", BODY)],
+    ]
+    for items, dx in zip(pages, shift):
+        page, y = doc.new_page(width=595, height=842), 80
+        for mark, text in items:
+            level = 0 if mark.endswith(".") and mark[:-1] in ("I", "II") else (2 if mark[0].isalpha() else 1)
+            x = 60 + dx + 28 * level
+            page.insert_text((x, y + 11), mark, fontsize=11, fontname="hebo" if level == 0 else "helv")
+            box = fitz.Rect(x + 28, y, 535 + dx, y + 120)
+            spare = page.insert_textbox(box, text, fontsize=11, align=fitz.TEXT_ALIGN_JUSTIFY,
+                                        fontname="hebo" if level == 0 else "helv")
+            y = box.y1 - spare + 14
+    return doc
+
+
+def _number(paragraph):
+    """(numId, formato, texto del número) de un párrafo de lista de Word, o None."""
+    num = paragraph._p.pPr.numPr if paragraph._p.pPr is not None else None
+    if num is None:
+        return None
+    numbering = paragraph.part.numbering_part.element
+    concrete = next(n for n in numbering.findall(qn("w:num")) if n.get(qn("w:numId")) == str(num.numId.val))
+    abstract_id = concrete.find(qn("w:abstractNumId")).get(qn("w:val"))
+    abstract = next(a for a in numbering.findall(qn("w:abstractNum")) if a.get(qn("w:abstractNumId")) == abstract_id)
+    level = abstract.find(qn("w:lvl"))
+    return (num.numId.val, level.find(qn("w:numFmt")).get(qn("w:val")),
+            level.find(qn("w:lvlText")).get(qn("w:val")))
+
+
 def _convert(doc):
     data, _ = conversions.convert(doc, {"format": "docx", "range": "", "content": [[] for _ in doc]})
     return Document(io.BytesIO(data)), data
@@ -102,7 +141,9 @@ class ScanWordTest(unittest.TestCase):
 
     def test_bullet_and_sizes(self):
         item = self.paragraph("registros de asistencia")
-        self.assertTrue(item.runs[0].text.startswith(("•", "\uf0d8")) or "w:sym" in item._p.xml)
+        # La viñeta es de Word: la pone la lista, no un carácter escrito.
+        self.assertIsNotNone(_number(item))
+        self.assertTrue(item.text.startswith("Revisión"), item.text)
         sizes = {r.font.size.pt for p in self.word.paragraphs for r in p.runs if r.font.size}
         self.assertTrue(sizes and all(9 <= s <= 13 for s in sizes), sizes)
 
@@ -125,6 +166,56 @@ class ScanWordTest(unittest.TestCase):
         texts = "\n".join(p.text for p in word.paragraphs)
         self.assertIn("Hoja 1", texts)
         self.assertIn("Hoja 2", texts)
+
+
+class ScanListsTest(unittest.TestCase):
+    """La numeración sale como lista de Word: Enter pone el número siguiente."""
+
+    @classmethod
+    def setUpClass(cls):
+        scan, digital = fitz.open(), _listed()
+        for page in digital:
+            pix = page.get_pixmap(dpi=200)
+            scan.new_page(width=page.rect.width, height=page.rect.height).insert_image(
+                page.rect, stream=pix.tobytes("png"))
+        cls.word, _ = _convert(fitz.open("pdf", scan.tobytes()))
+
+    def paragraph(self, words):
+        for p in self.word.paragraphs:
+            if words in p.text:
+                return p
+        self.fail(f"no está {words!r} en {[p.text for p in self.word.paragraphs]}")
+
+    def test_chapters_continue_across_pages(self):
+        first, second = self.paragraph("Antecedentes"), self.paragraph("Actividades realizadas")
+        self.assertEqual(_number(first)[1:], ("upperRoman", "%1."))
+        # La hoja corrida sigue la misma lista: Word escribe "II." solo.
+        self.assertEqual(_number(first)[0], _number(second)[0])
+        self.assertEqual(first.text.strip(), "Antecedentes:")
+        self.assertEqual(second.text.strip(), "Actividades realizadas:")
+
+    def test_sections_and_letters(self):
+        sections = [p for p in self.word.paragraphs if "cumplimiento" in p.text]
+        self.assertEqual(len(sections), 4)
+        numbers = [_number(p) for p in sections]
+        self.assertTrue(all(numbers), [p.text[:20] for p in sections])
+        self.assertEqual(numbers[0][1:], ("decimal", "1.%1"))
+        self.assertEqual(numbers[0][0], numbers[1][0])
+        self.assertEqual(numbers[2][1:], ("decimal", "2.%1"))
+        self.assertTrue(all(p.text.startswith("En cumplimiento") for p in sections))
+        letters = [self.paragraph("Primera conclusión"), self.paragraph("Segunda conclusión")]
+        self.assertEqual(_number(letters[0])[1:], ("lowerLetter", "%1."))
+        self.assertEqual(_number(letters[0])[0], _number(letters[1])[0])
+        self.assertTrue(letters[1].text.startswith("Segunda"), letters[1].text)
+
+    def test_same_indent_on_both_pages(self):
+        first, second = self.paragraph("Antecedentes"), self.paragraph("Actividades realizadas")
+        sections = [p for p in self.word.paragraphs if "cumplimiento" in p.text]
+        self.assertAlmostEqual(self.word.sections[0].left_margin.pt, self.word.sections[1].left_margin.pt, delta=.5)
+        indents = {round(p.paragraph_format.left_indent.pt) for p in sections}
+        self.assertLessEqual(max(indents) - min(indents), 3, indents)
+        self.assertAlmostEqual(first.paragraph_format.left_indent.pt,
+                               second.paragraph_format.left_indent.pt, delta=3)
 
 
 if __name__ == "__main__":
