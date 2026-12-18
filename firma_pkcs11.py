@@ -33,6 +33,7 @@ _KNOWN = ("asepkcs.dll", "bit4xpki.dll", "IDPrimePKCS11.dll", "eTPKCS11.dll", "o
 CKR_OK = 0
 CKR_CRYPTOKI_ALREADY_INITIALIZED = 0x191
 CKF_SERIAL_SESSION = 0x4
+CKF_OS_LOCKING_OK = 0x2
 CKU_USER = 1
 CKO_CERTIFICATE, CKO_PRIVATE_KEY = 1, 3
 CKA_CLASS, CKA_LABEL, CKA_VALUE, CKA_ID = 0x0, 0x3, 0x11, 0x102
@@ -130,6 +131,9 @@ def _pair(name: str, fields: list) -> dict:
 
 
 _ATTRIBUTE = _pair("_Attribute", [("type", ctypes.c_ulong), ("value", ctypes.c_void_p), ("length", ctypes.c_ulong)])
+_INIT_ARGS = _pair("_InitArgs", [("create", ctypes.c_void_p), ("destroy", ctypes.c_void_p),
+                                 ("lock", ctypes.c_void_p), ("unlock", ctypes.c_void_p),
+                                 ("flags", ctypes.c_ulong), ("reserved", ctypes.c_void_p)])
 _MECHANISM = _pair("_Mechanism", [("mechanism", ctypes.c_ulong), ("parameter", ctypes.c_void_p),
                                   ("length", ctypes.c_ulong)])
 
@@ -154,8 +158,9 @@ def libraries() -> list[str]:
 class Library:
     """Una librería PKCS#11 cargada e iniciada."""
 
-    def __init__(self, path: str):
+    def __init__(self, path: str, locking: bool = False):
         self.path = path
+        self.batch = 16
         try:
             self._lib = ctypes.CDLL(path)
         except OSError as error:
@@ -167,6 +172,14 @@ class Library:
         # Cryptoki en Windows usa estructuras empaquetadas a 1 byte, pero algunas librerías
         # (como la del lector Bit4id) no: se deduce antes de mandarle ninguna estructura.
         self.packed = self._detect_packing() if _WINDOWS else False
+        if locking and self._owner:
+            # Algunas librerías solo funcionan bien si se les dice que usen los bloqueos del sistema.
+            self._lib.C_Finalize(None)
+            args = _INIT_ARGS[self.packed](None, None, None, None, CKF_OS_LOCKING_OK, None)
+            rv = self._lib.C_Initialize(ctypes.byref(args))
+            if rv not in (CKR_OK, CKR_CRYPTOKI_ALREADY_INITIALIZED):
+                self._owner = False
+                _fail(rv, "iniciarse")
 
     def _detect_packing(self) -> bool:
         raw = ctypes.create_string_buffer(b"\0" * 128, 128)
@@ -239,11 +252,17 @@ class Library:
         self._call("C_FindObjectsInit", "buscar en la tarjeta", session, array, ctypes.c_ulong(len(template)))
         found = []
         try:
-            objects = (ctypes.c_ulong * 16)()
+            objects = (ctypes.c_ulong * self.batch)()
             count = ctypes.c_ulong()
             while True:
-                self._call("C_FindObjects", "buscar en la tarjeta", session, objects, ctypes.c_ulong(16),
-                           ctypes.byref(count))
+                try:
+                    self._call("C_FindObjects", "buscar en la tarjeta", session, objects,
+                               ctypes.c_ulong(self.batch), ctypes.byref(count))
+                except P11Error:
+                    # Algunas librerías fallan al pedir más cuando ya entregaron todo.
+                    if found:
+                        break
+                    raise
                 if not count.value:
                     break
                 found += list(objects[:count.value])
@@ -262,6 +281,16 @@ class Library:
         return buffer.raw[:attribute.length]
 
     def _handles(self, session, kind: int) -> list[int]:
+        try:
+            return self._handles_once(session, kind)
+        except P11Error as error:
+            if error.code not in _SEARCH_ERRORS or self.batch == 1:
+                raise
+        # Otra forma: pedir los objetos de a uno.
+        self.batch = 1
+        return self._handles_once(session, kind)
+
+    def _handles_once(self, session, kind: int) -> list[int]:
         """Busca por clase; si la librería no acepta esa búsqueda, revisa todos los objetos uno por uno."""
         try:
             return self._find(session, kind)
@@ -317,23 +346,51 @@ def _key(path: str, slot: int, cka_id: bytes) -> str:
     return f"p11:{os.path.basename(path)}:{slot}:{cka_id.hex()}"
 
 
+@contextmanager
+def _reading(path: str, slot: int):
+    """(librería abierta, certificados de la ranura). Si la lectura falla, reintenta iniciando
+    la librería con los bloqueos del sistema, que algunas necesitan."""
+    try:
+        library = Library(path)
+        listed = library.certificates(slot)
+    except P11Error as error:
+        library.close() if "library" in locals() else None
+        if error.code not in _SEARCH_ERRORS:
+            raise
+        library = Library(path, locking=True)
+        try:
+            listed = library.certificates(slot)
+        except BaseException:
+            library.close()
+            raise
+    except BaseException:
+        if "library" in locals():
+            library.close()
+        raise
+    try:
+        yield library, listed
+    finally:
+        library.close()
+
+
 def certificates() -> list[dict]:
     """Certificados para firmar que se ven por PKCS#11, con id «p11:librería:ranura:CKA_ID»."""
     found = []
     for path in libraries():
         try:
             with Library(path) as library:
-                for slot in library.slots():
-                    try:
-                        listed = library.certificates(slot)
-                    except (CardError, OSError):
-                        continue
+                slots = library.slots()
+        except (CardError, OSError):
+            continue
+        for slot in slots:
+            try:
+                with _reading(path, slot) as (_, listed):
                     for der, cka_id, _ in listed:
                         item = describe(der)
                         if item:
                             found.append(dict(item, id=_key(path, slot, cka_id), pin=True))
-        except CardError:
-            continue
+            except (CardError, OSError):
+                continue
     return ordered(found)
 
 
@@ -352,8 +409,7 @@ def open_signer(key: str, pin: str):
     if not pin:
         raise CardError("Escribe el PIN de tu DNIe para firmar.")
     path, slot, cka_id = _parse(key)
-    with Library(path) as library:
-        listed = library.certificates(slot)
+    with _reading(path, slot) as (library, listed):
         der = next((d for d, i, _ in listed if i == cka_id), None)
         if der is None:
             raise CardError("Ese certificado ya no está en la tarjeta. Busca tu DNIe otra vez.")
@@ -377,6 +433,17 @@ def _explore(library: Library, slot: int):
             print(f"    Objetos visibles sin PIN: {len(handles)}, clases {classes}")
     except P11Error as error:
         print(f"    Al listar objetos, {error.function} devolvió 0x{error.code:X}.")
+
+
+def _retry_with_locking(path: str, slot: int):
+    """Para el diagnóstico: vuelve a probar iniciando la librería con bloqueos del sistema."""
+    try:
+        with Library(path, locking=True) as library:
+            listed = library.certificates(slot)
+            print(f"    Iniciando con bloqueos del sistema: {len(listed)} certificados.")
+    except (CardError, OSError) as error:
+        detail = f" ({error.function} devolvió 0x{error.code:X})" if isinstance(error, P11Error) else ""
+        print(f"    Iniciando con bloqueos del sistema tampoco funcionó{detail}.")
 
 
 def main() -> int:
@@ -412,6 +479,7 @@ def main() -> int:
                         if isinstance(error, P11Error):
                             print(f"    Detalle: {error.function} devolvió 0x{error.code:X}.")
                             _explore(library, slot)
+                            _retry_with_locking(path, slot)
                         continue
                     if not listed:
                         print("    No hay certificados visibles sin PIN.")
