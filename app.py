@@ -518,27 +518,35 @@ def sign():
     except ImportError:
         abort(503, "Falta el componente de firma digital. Instala las dependencias con pip install -r requirements.txt.")
     pfx = None if card else certificate.read(signing.MAX_CERTIFICATE + 1)
+    image = _stamp_image(signing) if options.get("visible") else None
     with LOCK:
         data = export_pdf(session, specs)
         box = page = None
         if options.get("visible"):
-            page, box = signing.corner_box(data, options.get("page") if type(options.get("page")) is int else 0)
+            page, box = signing.place_box(data, options.get("page") if type(options.get("page")) is int else 0,
+                                          options.get("place"))
     try:
         if card:
             # Fuera del candado: Windows puede esperar a que escribas el PIN.
             result = signing.sign_pdf_card(data, str(options.get("certificate", "")),
                                            reason=options.get("reason", ""), location=options.get("location", ""),
-                                           page=page, box=box, pin=request.form.get("password", ""))
+                                           page=page, box=box, pin=request.form.get("password", ""), image=image)
         else:
             result = signing.sign_pdf(data, pfx, request.form.get("password", ""),
                                       reason=options.get("reason", ""), location=options.get("location", ""),
-                                      page=page, box=box)
+                                      page=page, box=box, image=image)
     except ValueError:
         raise
     except Exception:
         # Sin detalles: el error no debe arrastrar datos del certificado.
         raise ValueError("No se pudo firmar este PDF con ese certificado.") from None
     return Response(result, mimetype="application/pdf")
+
+
+def _stamp_image(signing):
+    """Imagen opcional del recuadro (escudo, logo o firma escaneada); se usa solo en memoria."""
+    upload = request.files.get("stamp")
+    return signing.load_image(upload.read(signing.MAX_IMAGE + 1)) if upload else None
 
 
 @app.post("/api/card-certificates")
@@ -583,7 +591,8 @@ def sign_batch():
         files, None if card else certificate.read(signing.MAX_CERTIFICATE + 1), request.form.get("password", ""),
         reason=str(options.get("reason", "")), location=str(options.get("location", "")),
         visible=bool(options.get("visible")), page=options.get("page", "last"),
-        thumbprint=str(options.get("certificate", "")) if card else None)
+        thumbprint=str(options.get("certificate", "")) if card else None,
+        image=_stamp_image(signing) if options.get("visible") else None, place=options.get("place"))
     if not signed:
         name, why = failed[0]
         abort(422, f"No se firmó ningún PDF. {name}: {why}"[:280])

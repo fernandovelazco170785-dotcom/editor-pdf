@@ -58,6 +58,17 @@ def validate(data, cert):
     return embedded, validate_pdf_signature(embedded, ValidationContext(trust_roots=[root]))
 
 
+def crest(size=(120, 140), fmt="PNG"):
+    """Escudo sintético: un rombo de color sobre fondo transparente."""
+    from PIL import Image, ImageDraw
+    img = Image.new("RGBA" if fmt == "PNG" else "RGB", size, (0, 0, 0, 0) if fmt == "PNG" else "white")
+    w, h = size
+    ImageDraw.Draw(img).polygon([(w / 2, 4), (w - 4, h / 2), (w / 2, h - 4), (4, h / 2)], fill=(20, 60, 140, 255))
+    out = io.BytesIO()
+    img.save(out, fmt)
+    return out.getvalue()
+
+
 @unittest.skipUnless(signing, "Instala pyHanko con pip install -r requirements.txt")
 class TestSigning(unittest.TestCase):
     def test_signature_is_valid_and_covers_the_whole_file(self):
@@ -201,12 +212,14 @@ class TestSigningAPI(unittest.TestCase):
         self.addCleanup(self.call, "close", 204, json={"keys": [doc["key"]]})
         return doc
 
-    def sign(self, doc, pfx, password, options, status=200):
+    def sign(self, doc, pfx, password, options, status=200, stamp=None):
         pages = [dict(src=i, hidden=[], items=[], w=p["w"], h=p["h"]) for i, p in enumerate(doc["pages"])]
         form = dict(key=doc["key"], password=password, options=json.dumps(options),
                     pages=(io.BytesIO(json.dumps(pages).encode()), "pages"))
         if pfx is not None:
             form["certificate"] = (io.BytesIO(pfx), "firma.pfx")
+        if stamp is not None:
+            form["stamp"] = (io.BytesIO(stamp), "escudo.png")
         return self.call("sign", status, data=form)
 
     def test_visible_signature_in_bottom_right_corner(self):
@@ -239,9 +252,11 @@ class TestSigningAPI(unittest.TestCase):
         self.assertTrue(unsigned["notice"]["details"])
         self.call("verify", 422, data={})
 
-    def batch(self, files, pfx, password, options, status=200):
+    def batch(self, files, pfx, password, options, status=200, stamp=None):
         form = dict(password=password, options=json.dumps(options),
                     file=[(io.BytesIO(data), name) for name, data in files])
+        if stamp is not None:
+            form["stamp"] = (io.BytesIO(stamp), "escudo.png")
         if pfx is not None:
             form["certificate"] = (io.BytesIO(pfx), "firma.pfx")
         return self.call("sign-batch", status, data=form)
@@ -289,6 +304,60 @@ class TestSigningAPI(unittest.TestCase):
         self.assertIn("No se firmó ningún PDF",
                       self.batch([("x.pdf", b"nada")], pfx, "clave-2026", {}, 422).get_json()["error"])
         self.batch(one, pfx, "clave-2026", dict(visible=True, page="middle"), 422)
+
+    def test_box_goes_where_he_places_it_and_carries_the_crest(self):
+        pfx, cert = certificate()
+        doc = self.open(document())
+        place = dict(x=0.1, y=0.2, w=0.4, h=0.1)
+        res = self.sign(doc, pfx, "clave-2026", dict(visible=True, page=1, place=place), stamp=crest())
+        self.assertTrue(validate(res.data, cert)[1].valid)
+        with fitz.open("pdf", res.data) as signed:
+            page = signed[0]
+            [widget] = list(page.widgets())
+            w, h = page.rect.width, page.rect.height
+            for got, want in zip(widget.rect, (0.1 * w, 0.2 * h, 0.5 * w, 0.3 * h)):
+                self.assertAlmostEqual(got, want, delta=1)
+            self.assertIn("Fernando Velazco", page.get_text(clip=widget.rect))
+            # El escudo va dentro del aspecto del recuadro, como imagen.
+            xobjects = signed.xref_get_key(widget.xref, "AP/N")
+            self.assertTrue(xobjects[1])
+            self.assertIn("/Image", signed.tobytes().decode("latin-1"))
+        # También con JPEG y en un recuadro angosto (la imagen va arriba).
+        tall = dict(x=0.6, y=0.6, w=0.12, h=0.2)
+        res = self.sign(self.open(document()), pfx, "clave-2026", dict(visible=True, page=2, place=tall),
+                        stamp=crest(fmt="JPEG"))
+        self.assertTrue(validate(res.data, cert)[1].valid)
+
+    def test_place_and_image_refusals(self):
+        pfx, _ = certificate()
+        doc = self.open(document())
+        outside = self.sign(doc, pfx, "clave-2026", dict(visible=True, page=1, place=dict(x=0.8, y=0.5, w=0.4, h=0.1)),
+                            status=422)
+        self.assertIn("dentro de la hoja", outside.get_json()["error"])
+        self.sign(doc, pfx, "clave-2026", dict(visible=True, page=1, place=dict(x="a", y=0, w=1, h=1)), status=422)
+        self.sign(doc, pfx, "clave-2026", dict(visible=True, page=1, place=dict(x=0, y=0, w=0.01, h=0.01)),
+                  status=422)
+        bad = self.sign(doc, pfx, "clave-2026", dict(visible=True, page=1), status=422, stamp=b"GIF89a no es imagen")
+        self.assertIn("PNG o un JPG", bad.get_json()["error"])
+        with self.assertRaises(ValueError):
+            signing.load_image(b"x" * (signing.MAX_IMAGE + 1))
+        # Sin recuadro visible la imagen no se usa y la firma sale igual.
+        pfx2, cert2 = certificate()
+        res = self.sign(self.open(document()), pfx2, "clave-2026", {}, stamp=b"cualquier cosa")
+        self.assertTrue(validate(res.data, cert2)[1].valid)
+
+    def test_batch_with_crest_and_chosen_place(self):
+        pfx, cert = certificate()
+        place = dict(x=0.05, y=0.05, w=0.35, h=0.08)
+        res = self.batch([("a.pdf", document(2)), ("b.pdf", document(1))], pfx, "clave-2026",
+                         dict(visible=True, page="last", place=place), stamp=crest())
+        with zipfile.ZipFile(io.BytesIO(res.data)) as archive:
+            for name, last in (("a - firmado.pdf", 1), ("b - firmado.pdf", 0)):
+                data = archive.read(name)
+                self.assertTrue(validate(data, cert)[1].valid)
+                with fitz.open("pdf", data) as doc:
+                    [widget] = list(doc[last].widgets())
+                    self.assertAlmostEqual(widget.rect.x0, 0.05 * doc[last].rect.width, delta=1)
 
     def test_refusals(self):
         pfx, _ = certificate()

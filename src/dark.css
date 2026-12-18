@@ -670,6 +670,38 @@ html.dark .diffBlock button:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(
     box-shadow: -4px 0 20px #16223c15;
   }
 }
+html.dark .signSheet:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border: 1px solid var(--line);
+  background: #131a29;
+}
+html.dark .signBox:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border: 1.5px solid var(--blue);
+  background: #14161ad9;
+  color: #bac6dd;
+}
+html.dark .signBox:focus-visible:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  outline: 2px solid #235fee80;
+}
+html.dark .signHandle:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: var(--blue);
+}
+html.dark .toolBody .linkButton:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border: 0;
+  background: none;
+  color: var(--blue);
+  text-decoration: underline;
+}
+html.dark .toolBody .stampPick:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  color: #92a0b9;
+}
+html.dark .toolBody .stampAdd:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  border: 1px solid #252e3e;
+  background: #14161a;
+  color: #8ea3c3;
+}
+html.dark .toolBody .stampAdd:hover:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {
+  background: #0f182c;
+}
 
 /* src/structure.css */
 html.dark .tools .structureLaunch:not(.sheetFrame):not(.sheetFrame *):not(.thumb):not(.thumb *):not(.structSheet):not(.structSheet *) {

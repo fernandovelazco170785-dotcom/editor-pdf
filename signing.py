@@ -14,10 +14,12 @@ import zipfile
 from cryptography.hazmat.primitives.serialization import pkcs12
 from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
 from pyhanko.sign import fields, signers
+from pyhanko.pdf_utils import images, layout
 from pyhanko.stamp import TextStampStyle
 
 MAX_CERTIFICATE = 1024 * 1024
 MAX_BATCH = 40
+MAX_IMAGE = 3 * 1024 * 1024
 
 
 def _certificate(pfx: bytes, password: str):
@@ -53,8 +55,60 @@ def _check_dates(cert):
         raise ValueError(f"El certificado es válido desde el {cert.not_valid_before_utc:%d/%m/%Y}.")
 
 
+def load_image(raw: bytes | None):
+    """Imagen (PNG o JPG) para el recuadro de la firma, como el escudo de la institución."""
+    if not raw:
+        return None
+    if len(raw) > MAX_IMAGE:
+        raise ValueError("La imagen del recuadro debe pesar hasta 3 MB.")
+    from PIL import Image
+
+    try:
+        with Image.open(BytesIO(raw)) as probe:
+            if probe.format not in ("PNG", "JPEG"):
+                raise ValueError
+            probe.verify()
+        image = Image.open(BytesIO(raw))
+        image.load()
+    except Exception:
+        raise ValueError("La imagen del recuadro debe ser un PNG o un JPG.") from None
+    if image.width * image.height > 25_000_000:
+        raise ValueError("La imagen del recuadro es demasiado grande.")
+    image.thumbnail((900, 900))
+    return image.convert("RGBA" if "A" in image.getbands() or image.mode == "P" else "RGB")
+
+
+def _style(box, image) -> TextStampStyle:
+    """Texto de la firma; con imagen, la imagen a la izquierda (o arriba si el recuadro es angosto)."""
+    text = dict(stamp_text="Firmado digitalmente por:\n%(signer)s\nFecha: %(ts)s",
+                timestamp_format="%d/%m/%Y %H:%M %Z", border_width=1)
+    shrink = layout.InnerScaling.SHRINK_TO_FIT
+    if image is None or box is None:
+        return TextStampStyle(**text, inner_content_layout=layout.SimpleBoxLayoutRule(
+            x_align=layout.AxisAlignment.ALIGN_MIN, y_align=layout.AxisAlignment.ALIGN_MID,
+            margins=layout.Margins.uniform(4), inner_content_scaling=shrink))
+    w, h = box[2] - box[0], box[3] - box[1]
+    if w >= 1.3 * h:
+        side = min(w * 0.42, h * max(image.width / image.height, 0.5))
+        picture = layout.Margins(left=4, right=w - side, top=4, bottom=4)
+        words = layout.Margins(left=side + 4, right=4, top=4, bottom=4)
+        x_align = layout.AxisAlignment.ALIGN_MIN
+    else:
+        top = h * 0.55
+        picture = layout.Margins(left=4, right=4, top=4, bottom=h - top)
+        words = layout.Margins(left=4, right=4, top=top + 2, bottom=4)
+        x_align = layout.AxisAlignment.ALIGN_MID
+    return TextStampStyle(
+        **text, background=images.PdfImage(image), background_opacity=1,
+        background_layout=layout.SimpleBoxLayoutRule(x_align=x_align, y_align=layout.AxisAlignment.ALIGN_MID,
+                                                     margins=picture, inner_content_scaling=shrink),
+        inner_content_layout=layout.SimpleBoxLayoutRule(
+            x_align=layout.AxisAlignment.ALIGN_MIN, y_align=layout.AxisAlignment.ALIGN_MID,
+            margins=words, inner_content_scaling=shrink))
+
+
 def _sign_with(data: bytes, signer, cert, *, reason: str = "", location: str = "",
-               page: int | None = None, box=None, digest: str | None = None) -> bytes:
+               page: int | None = None, box=None, digest: str | None = None, image=None) -> bytes:
     writer = IncrementalPdfFileWriter(BytesIO(data), strict=False)
     if writer.security_handler is not None:
         raise ValueError("Quita la contraseña del PDF antes de firmarlo.")
@@ -64,21 +118,21 @@ def _sign_with(data: bytes, signer, cert, *, reason: str = "", location: str = "
         pages = int(writer.root["/Pages"]["/Count"])
         if type(page) is not int or not 0 <= page < pages:
             raise ValueError(f"Indica una página del 1 al {pages}.")
-        if len(box) != 4 or not all(isinstance(v, (int, float)) for v in box) or box[2] - box[0] < 40 or box[3] - box[1] < 20:
+        if len(box) != 4 or not all(isinstance(v, (int, float)) for v in box) or box[2] - box[0] < 36 or box[3] - box[1] < 18:
             raise ValueError("El recuadro de la firma es demasiado pequeño.")
         spec = fields.SigFieldSpec(sig_field_name=name, on_page=page, box=tuple(float(v) for v in box))
     meta = signers.PdfSignatureMetadata(field_name=name, reason=reason.strip() or None,
                                         location=location.strip() or None, name=signer_name(cert),
                                         md_algorithm=digest)
-    style = TextStampStyle(stamp_text="Firmado digitalmente por:\n%(signer)s\nFecha: %(ts)s",
-                           timestamp_format="%d/%m/%Y %H:%M %Z", border_width=1)
+    style = _style(box, image)
     out = BytesIO()
     signers.PdfSigner(meta, signer=signer, stamp_style=style, new_field_spec=spec).sign_pdf(writer, output=out)
     return out.getvalue()
 
 
 def sign_pdf(data: bytes, pfx: bytes, password: str, *, reason: str = "", location: str = "",
-             page: int | None = None, box: tuple[float, float, float, float] | None = None) -> bytes:
+             page: int | None = None, box: tuple[float, float, float, float] | None = None,
+             image=None) -> bytes:
     """Devuelve el PDF firmado. page y box (en puntos, origen abajo a la izquierda) hacen visible la firma."""
     if not isinstance(password, str) or len(password) > 200:
         raise ValueError("Contraseña del certificado incorrecta.")
@@ -91,7 +145,7 @@ def sign_pdf(data: bytes, pfx: bytes, password: str, *, reason: str = "", locati
         raise ValueError("No se pudo usar la clave del certificado.") from None
     if signer is None:
         raise ValueError("No se pudo usar la clave del certificado.")
-    return _sign_with(data, signer, cert, reason=reason, location=location, page=page, box=box)
+    return _sign_with(data, signer, cert, reason=reason, location=location, page=page, box=box, image=image)
 
 
 def _card_signer(key: str, pin: str = ""):
@@ -113,19 +167,29 @@ def _card_signer(key: str, pin: str = ""):
 
 def sign_pdf_card(data: bytes, thumbprint: str, *, reason: str = "", location: str = "",
                   page: int | None = None, box: tuple[float, float, float, float] | None = None,
-                  pin: str = "") -> bytes:
+                  pin: str = "", image=None) -> bytes:
     """Firma con el DNIe o un token: desde el almacén de Windows o con la librería PKCS#11."""
     _check_text(reason, location)
     with _card_signer(thumbprint, pin) as (signer, cert):
         _check_dates(cert)
         return _sign_with(data, signer, cert, reason=reason, location=location, page=page, box=box,
-                          digest="sha256")
+                          digest="sha256", image=image)
 
 
 def corner_box(data: bytes, page_number: int):
     """Recuadro visible de la firma en la esquina inferior derecha de la página indicada (desde 1; -1 es la última).
 
     Devuelve el índice de la página y el recuadro en puntos del PDF (origen abajo a la izquierda).
+    """
+    return place_box(data, page_number)
+
+
+def place_box(data: bytes, page_number: int, place=None):
+    """Recuadro de la firma en la página indicada (desde 1; -1 es la última).
+
+    place es {x, y, w, h} en fracciones de la hoja tal como se ve (0 a 1, desde arriba a la izquierda);
+    sin place, va en la esquina inferior derecha. Devuelve el índice de la página y el recuadro
+    en puntos del PDF (origen abajo a la izquierda).
     """
     import pymupdf as fitz
 
@@ -139,9 +203,18 @@ def corner_box(data: bytes, page_number: int):
         if target.rotation:
             raise ValueError("La página elegida está girada. Elige otra o firma sin recuadro visible.")
         w, h = target.rect.width, target.rect.height
-        visible = fitz.Rect(w - 36 - 210, h - 36 - 64, w - 36, h - 36)
-        if visible.x0 < 0 or visible.y0 < 0:
-            raise ValueError("La página es demasiado pequeña para un recuadro de firma.")
+        if place is None:
+            visible = fitz.Rect(w - 36 - 210, h - 36 - 64, w - 36, h - 36)
+            if visible.x0 < 0 or visible.y0 < 0:
+                raise ValueError("La página es demasiado pequeña para un recuadro de firma.")
+        else:
+            try:
+                x, y, bw, bh = (float(place[k]) for k in ("x", "y", "w", "h"))
+            except (KeyError, TypeError, ValueError):
+                raise ValueError("Indica dónde va el recuadro de la firma.") from None
+            if not (0 <= x and 0 <= y and 0 < bw and 0 < bh and x + bw <= 1.0001 and y + bh <= 1.0001):
+                raise ValueError("El recuadro de la firma debe quedar dentro de la hoja.")
+            visible = fitz.Rect(x * w, y * h, min(x + bw, 1) * w, min(y + bh, 1) * h)
         # Del sistema de PyMuPDF (arriba a la izquierda) al del PDF (abajo a la izquierda, con /CropBox).
         box = visible * ~target.transformation_matrix
         return number - 1, (box.x0, box.y0, box.x1, box.y1)
@@ -160,7 +233,8 @@ def _signed_name(name: str, taken: set[str]) -> str:
 
 
 def sign_batch(files: list[tuple[str, bytes]], pfx: bytes | None, password: str, *, reason: str = "",
-               location: str = "", visible: bool = False, page: str = "last", thumbprint: str | None = None):
+               location: str = "", visible: bool = False, page: str = "last", thumbprint: str | None = None,
+               image=None, place=None):
     """Firma varios PDF con el mismo certificado y los devuelve en un ZIP.
 
     Con thumbprint firma con el DNIe o un token en vez de un .p12/.pfx; si el id es «p11:…»,
@@ -183,24 +257,24 @@ def sign_batch(files: list[tuple[str, bytes]], pfx: bytes | None, password: str,
         with _card_signer(thumbprint, password) as (signer, cert):
             _check_dates(cert)
             return _batch(files, visible, page, lambda data, where, box: _sign_with(
-                data, signer, cert, reason=reason, location=location, page=where, box=box, digest="sha256"),
-                firma_windows.CardError)
+                data, signer, cert, reason=reason, location=location, page=where, box=box, digest="sha256",
+                image=image), firma_windows.CardError, place)
     if not isinstance(password, str) or len(password) > 200:
         raise ValueError("Contraseña del certificado incorrecta.")
     # El certificado se revisa una sola vez: si la clave está mal, no se intenta ningún PDF.
     _certificate(pfx, password)
     return _batch(files, visible, page, lambda data, where, box: sign_pdf(
-        data, pfx, password, reason=reason, location=location, page=where, box=box))
+        data, pfx, password, reason=reason, location=location, page=where, box=box, image=image), (), place)
 
 
-def _batch(files, visible, page, sign_one, stop=()):
+def _batch(files, visible, page, sign_one, stop=(), place=None):
     out, taken, signed, failed = BytesIO(), set(), 0, []
     with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as archive:
         for name, data in files:
             try:
                 where = box = None
                 if visible:
-                    where, box = corner_box(data, 1 if page == "first" else -1)
+                    where, box = place_box(data, 1 if page == "first" else -1, place)
                 result = sign_one(data, where, box)
             except stop:
                 raise

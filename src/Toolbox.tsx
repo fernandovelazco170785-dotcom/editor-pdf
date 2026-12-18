@@ -36,7 +36,9 @@ import {
   Trash2,
   Plus,
 } from 'lucide-react'
-import { api, prepareDoc, save, spec, type Doc, type Sheet } from './model'
+import { api, prepareDoc, save, spec, uid, type Doc, type Sheet } from './model'
+import { SignPlacer, cornerPlace, type Place } from './SignPlacer'
+import { addSignature, fitSize, listSignatures, type Signature } from './signatures'
 import { canSaveToDisk, kindFor, pickToSave, writeFile } from './files'
 
 const tools = [
@@ -314,6 +316,16 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
     [signScope, setSignScope] = useState<'this' | 'many'>('this'),
     [signFiles, setSignFiles] = useState<File[]>([]),
     [signWhere, setSignWhere] = useState('last')
+  // Dónde va el recuadro (sin elegir: esquina inferior derecha) y la imagen opcional que lleva dentro.
+  const [signPlace, setSignPlace] = useState<Place>(),
+    [signImage, setSignImage] = useState(''),
+    [stampImages, setStampImages] = useState<Signature[]>(() => {
+      try {
+        return listSignatures(localStorage)
+      } catch {
+        return []
+      }
+    })
   // DNIe o token: el certificado lo lista Windows y el PIN lo pide Windows al firmar; Pliego no lo ve.
   const [signSource, setSignSource] = useState<'file' | 'card'>('file'),
     [cards, setCards] = useState<CardCertificate[]>(),
@@ -437,6 +449,40 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
     data.set('certificate', certificate!)
     data.set('options', JSON.stringify(options))
   }
+  const placePage =
+    Number.isInteger(+signPage) && +signPage >= 1 && +signPage <= pages.length ? pages[+signPage - 1] : undefined
+  const stampData = stampImages.find((s) => s.id === signImage)?.data
+  // Una imagen elegida en la PC (escudo, logo o firma escaneada) se guarda en este navegador para reusarla.
+  async function addStampImage(f: File) {
+    setError('')
+    try {
+      if (!/^image\/(png|jpeg)$/.test(f.type)) throw Error('Elige una imagen PNG o JPG.')
+      if (f.size > 3 * 1024 * 1024) throw Error('Elige una imagen de hasta 3 MB.')
+      const img = new Image()
+      const url = URL.createObjectURL(f)
+      try {
+        img.src = url
+        await img.decode()
+      } finally {
+        URL.revokeObjectURL(url)
+      }
+      const size = fitSize(img.width, img.height, 600)
+      const canvas = document.createElement('canvas')
+      canvas.width = size.width
+      canvas.height = size.height
+      canvas.getContext('2d')!.drawImage(img, 0, 0, size.width, size.height)
+      const name = f.name.replace(/\.(png|jpe?g)$/i, '').slice(0, 40) || 'Imagen'
+      const item = { id: uid(), name, data: canvas.toDataURL('image/png') }
+      setStampImages(addSignature(localStorage, item))
+      setSignImage(item.id)
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+  async function addStamp(data: FormData) {
+    if (!visibleSign || !stampData) return
+    data.set('stamp', await (await fetch(stampData)).blob(), 'imagen.png')
+  }
   async function signDocument() {
     const secret = certificatePassword
     setCertificatePassword('')
@@ -458,7 +504,9 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
     const data = new FormData()
     data.set('key', doc.key)
     data.set('pages', new Blob([JSON.stringify(pages.map((p) => spec(p)))]))
-    addCertificate(data, { visible: visibleSign, page: +signPage, reason, location: place })
+    const where = signPlace ?? (placePage && cornerPlace(placePage.w, placePage.h))
+    addCertificate(data, { visible: visibleSign, page: +signPage, reason, location: place, place: where })
+    await addStamp(data)
     if (signSource === 'file' || askPin) data.set('password', secret)
     const signed = await (await api('sign', data)).blob()
     if (target) {
@@ -476,6 +524,7 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
     const data = new FormData()
     for (const f of signFiles) data.append('file', f)
     addCertificate(data, { visible: visibleSign, page: signWhere, reason, location: place })
+    await addStamp(data)
     if (signSource === 'file' || askPin) data.set('password', secret)
     const res = await api('sign-batch', data)
     const signed = Number(res.headers.get('X-Signed')),
@@ -1087,18 +1136,75 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
                   </div>
                 )}
                 {visibleSign && signScope === 'this' && (
-                  <label>
-                    En la página
-                    <input
-                      className="field"
-                      type="number"
-                      min={1}
-                      max={pages.length}
-                      value={signPage}
-                      onChange={(e) => setSignPage(e.target.value)}
-                    />
-                    <small>El recuadro va en la esquina inferior derecha.</small>
-                  </label>
+                  <>
+                    <label>
+                      En la página
+                      <input
+                        className="field"
+                        type="number"
+                        min={1}
+                        max={pages.length}
+                        value={signPage}
+                        onChange={(e) => setSignPage(e.target.value)}
+                      />
+                    </label>
+                    {placePage && (
+                      <>
+                        <SignPlacer
+                          docKey={doc.key}
+                          page={placePage}
+                          place={signPlace ?? cornerPlace(placePage.w, placePage.h)}
+                          onPlace={setSignPlace}
+                          image={stampData}
+                        />
+                        <small>
+                          Arrastra el recuadro hasta donde quieras la firma y agrándalo desde su esquina.{' '}
+                          {signPlace && (
+                            <button className="linkButton" onClick={() => setSignPlace(undefined)}>
+                              Volver a la esquina
+                            </button>
+                          )}
+                        </small>
+                      </>
+                    )}
+                  </>
+                )}
+                {visibleSign && (
+                  <div className="stampPick">
+                    <span>Imagen en el recuadro (opcional)</span>
+                    <div className="stampRow">
+                      <select
+                        className="field"
+                        aria-label="Imagen en el recuadro"
+                        value={signImage}
+                        onChange={(e) => setSignImage(e.target.value)}
+                      >
+                        <option value="">Sin imagen</option>
+                        {stampImages.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name}
+                          </option>
+                        ))}
+                      </select>
+                      <label className="stampAdd">
+                        Agregar imagen…
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg"
+                          hidden
+                          onChange={(e) => {
+                            const f = e.target.files?.[0]
+                            e.target.value = ''
+                            if (f) addStampImage(f)
+                          }}
+                        />
+                      </label>
+                    </div>
+                    <small>
+                      Por ejemplo, el escudo de la institución o tu firma escaneada. Queda guardada solo en este
+                      navegador, junto a tus firmas, para usarla otra vez.
+                    </small>
+                  </div>
                 )}
                 <small>
                   {askPin

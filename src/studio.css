@@ -990,3 +990,115 @@
     height: 30px;
   }
 }
+.signPlacer {
+  margin: -4px 0 6px;
+}
+.signSheet {
+  position: relative;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+  background: #f4f6fa;
+  touch-action: none;
+  user-select: none;
+}
+.signSheet > img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.signLoading {
+  aspect-ratio: 0.71;
+}
+.signBox {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 4%;
+  padding: 2px 4px;
+  border: 1.5px solid var(--blue);
+  background: #ffffffd9;
+  color: #1c2639;
+  line-height: 1.25;
+  font-family: Courier New, monospace;
+  cursor: move;
+  overflow: hidden;
+}
+.signBox.tall {
+  flex-direction: column;
+  justify-content: center;
+  text-align: left;
+}
+.signBox:focus-visible {
+  outline: 2px solid #235fee80;
+  outline-offset: 1px;
+}
+.signBox > img {
+  flex: 0 1 42%;
+  min-width: 0;
+  max-width: 42%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.signBox.tall > img {
+  max-width: 100%;
+  max-height: 52%;
+}
+.signBox > span {
+  min-width: 0;
+  white-space: nowrap;
+}
+.signHandle {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 12px;
+  height: 12px;
+  background: var(--blue);
+  border-top-left-radius: 3px;
+  cursor: nwse-resize;
+}
+.toolBody .linkButton {
+  display: inline;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--blue);
+  font-size: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.toolBody .stampPick {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+  font-size: 12px;
+  font-weight: 560;
+  color: #44516a;
+}
+.stampRow {
+  display: flex;
+  gap: 6px;
+}
+.stampRow .field {
+  flex: 1;
+  min-width: 0;
+}
+.toolBody .stampAdd {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid #d8dee8;
+  border-radius: 6px;
+  background: white;
+  font-weight: 520;
+  color: #2d3d55;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.toolBody .stampAdd:hover {
+  background: #f3f6fc;
+}
