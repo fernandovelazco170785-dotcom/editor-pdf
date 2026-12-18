@@ -167,6 +167,20 @@ class CardApiTest(unittest.TestCase):
         firma_windows.AVAILABLE = False
         self.assertIn("Windows", self.post("card-certificates").get_json()["notice"])
 
+    def test_card_seen_by_windows_is_not_listed_again_by_pkcs11(self):
+        import firma_pkcs11
+        from unittest import mock
+        mine = firma_windows.describe(der(self.cert))
+        same = dict(mine, id="p11:lib.dll:0:01", pin=True)
+        hidden = dict(id="p11:lib.dll:1:", name="Certificado de firma de tu DNIe", issuer="", expires="",
+                      forDocuments=True, dnie=True, pin=True, hidden=True)
+        with mock.patch.object(firma_pkcs11, "certificates", lambda: [same, hidden]):
+            listed = self.post("card-certificates").get_json()["certificates"]
+            self.assertEqual([c["id"] for c in listed], [self.thumb])
+            firma_windows.certificates = lambda: []
+            listed = self.post("card-certificates").get_json()["certificates"]
+            self.assertEqual([c["id"] for c in listed], [same["id"], hidden["id"]])
+
     def test_signs_the_open_document_without_certificate_file(self):
         doc = self.post("open", data=dict(file=(io.BytesIO(document()), "Oficio.pdf"))).get_json()
         self.addCleanup(self.post, "close", 204, json={"keys": [doc["key"]]})

@@ -562,7 +562,12 @@ def card_certificates():
     except ImportError:
         abort(503, "Falta el componente de firma digital. Instala las dependencias con pip install -r requirements.txt.")
     found = firma_windows.certificates() if firma_windows.AVAILABLE else []
-    found += firma_pkcs11.certificates()
+    # Si Windows ya ve el certificado (con el controlador de RENIEC), se firma por Windows, que pide
+    # el PIN en su propia ventana; no se repite el mismo certificado por la librería PKCS#11.
+    seen = {(c["name"], c["issuer"], c["expires"]) for c in found}
+    windows_dnie = any(c["dnie"] and c["forDocuments"] for c in found)
+    found += [c for c in firma_pkcs11.certificates()
+              if (c["name"], c["issuer"], c["expires"]) not in seen and not (windows_dnie and c.get("hidden"))]
     # Si hay un certificado «para firmar» (FIR del DNIe), no se ofrece el de identidad (AUT):
     # una firma con el AUT sale válida, pero los validadores avisan que su uso no es el esperado.
     if any(c["forDocuments"] for c in found):
