@@ -155,6 +155,13 @@ class CardApiTest(unittest.TestCase):
     def test_lists_certificates(self):
         found = self.post("card-certificates").get_json()
         self.assertEqual([c["id"] for c in found["certificates"]], [self.thumb])
+        # Con el FIR del DNIe a la vista, el AUT (para identificarte) no se ofrece para firmar.
+        _, aut, _ = card(name="VELAZCO CARRILLO FERNANDO AUT 00000000", usage="autenticación")
+        firma_windows.certificates = lambda: [firma_windows.describe(der(self.cert)), firma_windows.describe(der(aut))]
+        found = self.post("card-certificates").get_json()
+        self.assertEqual([c["id"] for c in found["certificates"]], [self.thumb])
+        firma_windows.certificates = lambda: [firma_windows.describe(der(aut))]
+        self.assertEqual(len(self.post("card-certificates").get_json()["certificates"]), 1)
         firma_windows.certificates = lambda: []
         self.assertIn("Coloca tu DNIe", self.post("card-certificates").get_json()["notice"])
         firma_windows.AVAILABLE = False

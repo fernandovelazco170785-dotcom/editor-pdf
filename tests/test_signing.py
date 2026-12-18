@@ -80,6 +80,8 @@ class TestSigning(unittest.TestCase):
         self.assertEqual(status.coverage.name, "ENTIRE_FILE")
         self.assertEqual(embedded.sig_object["/Reason"], "Conformidad")
         self.assertEqual(embedded.sig_object["/Location"], "Lima")
+        # PAdES, como ReFirma: los validadores lo muestran como PAdES_BASELINE_B.
+        self.assertEqual(embedded.sig_object["/SubFilter"], "/ETSI.CAdES.detached")
         with fitz.open("pdf", signed) as doc:
             self.assertIn("Fernando Velazco Ñañez", doc[1].get_text())
             # Como ReFirma: el motivo y la fecha con segundos y zona horaria.

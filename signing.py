@@ -134,7 +134,9 @@ def _sign_with(data: bytes, signer, cert, *, reason: str = "", location: str = "
         spec = fields.SigFieldSpec(sig_field_name=name, on_page=page, box=tuple(float(v) for v in box))
     meta = signers.PdfSignatureMetadata(field_name=name, reason=reason.strip() or None,
                                         location=location.strip() or None, name=signer_name(cert),
-                                        md_algorithm=digest)
+                                        md_algorithm=digest,
+                                        # PAdES (ETSI.CAdES.detached), el mismo formato que ReFirma.
+                                        subfilter=fields.SigSeedSubFilter.PADES)
     style = _style(box, image, _stamp_text(signer_name(cert), reason))
     out = BytesIO()
     signers.PdfSigner(meta, signer=signer, stamp_style=style, new_field_spec=spec).sign_pdf(writer, output=out)

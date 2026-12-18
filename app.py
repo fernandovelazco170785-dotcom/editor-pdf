@@ -563,6 +563,10 @@ def card_certificates():
         abort(503, "Falta el componente de firma digital. Instala las dependencias con pip install -r requirements.txt.")
     found = firma_windows.certificates() if firma_windows.AVAILABLE else []
     found += firma_pkcs11.certificates()
+    # Si hay un certificado «para firmar» (FIR del DNIe), no se ofrece el de identidad (AUT):
+    # una firma con el AUT sale válida, pero los validadores avisan que su uso no es el esperado.
+    if any(c["forDocuments"] for c in found):
+        found = [c for c in found if c["forDocuments"]]
     if found:
         return jsonify(certificates=found, notice="")
     if not firma_windows.AVAILABLE and not firma_pkcs11.libraries():
