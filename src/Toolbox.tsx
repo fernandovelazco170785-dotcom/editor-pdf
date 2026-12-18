@@ -38,6 +38,7 @@ import {
 } from 'lucide-react'
 import { api, prepareDoc, save, spec, uid, type Doc, type Sheet } from './model'
 import { SignPlacer, cornerPlace, type Place } from './SignPlacer'
+import { addReason, DEFAULT_REASONS, lastReason, listReasons, rememberReason, removeReason } from './motivos'
 import { addSignature, dataUrlBlob, fitSize, listSignatures, type Signature } from './signatures'
 import { canSaveToDisk, kindFor, pickToSave, writeFile } from './files'
 
@@ -309,8 +310,23 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
   // El certificado y su contraseña viven solo en este diálogo; nada se guarda en el navegador.
   const [certificate, setCertificate] = useState<File>(),
     [certificatePassword, setCertificatePassword] = useState(''),
-    [reason, setReason] = useState(''),
     [place, setPlace] = useState('')
+  // Motivo: lista como la de ReFirma, guardada en este navegador; se pueden agregar y quitar.
+  const [reasons, setReasons] = useState<string[]>(() => {
+      try {
+        return listReasons(localStorage)
+      } catch {
+        return [...DEFAULT_REASONS]
+      }
+    }),
+    [reason, setReason] = useState(() => {
+      try {
+        return lastReason(localStorage, listReasons(localStorage))
+      } catch {
+        return DEFAULT_REASONS[0]
+      }
+    }),
+    [newReason, setNewReason] = useState<string | null>(null)
   const [visibleSign, setVisibleSign] = useState(true),
     [signPage, setSignPage] = useState(String(pages.length)),
     [signScope, setSignScope] = useState<'this' | 'many'>('this'),
@@ -1100,16 +1116,82 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
                   </>
                 )}
                 <div className="row">
-                  <label>
-                    Motivo (opcional)
-                    <input
-                      className="field"
-                      value={reason}
-                      maxLength={120}
-                      placeholder="Conformidad"
-                      onChange={(e) => setReason(e.target.value)}
-                    />
-                  </label>
+                  <div className="stampPick">
+                    <span>Motivo de firma</span>
+                    {newReason === null ? (
+                      <div className="stampRow">
+                        <select
+                          className="field"
+                          aria-label="Motivo de firma"
+                          value={reasons.includes(reason) ? reason : ''}
+                          onChange={(e) => {
+                            if (e.target.value === '\u0000nuevo') return setNewReason('')
+                            setReason(e.target.value)
+                            rememberReason(localStorage, e.target.value)
+                          }}
+                        >
+                          <option value="">Sin motivo</option>
+                          {reasons.map((r) => (
+                            <option key={r} value={r}>
+                              {r}
+                            </option>
+                          ))}
+                          <option value={'\u0000nuevo'}>Agregar otro motivo…</option>
+                        </select>
+                        {reasons.includes(reason) && (
+                          <button
+                            className="outline"
+                            title={'Quitar «' + reason + '» de la lista'}
+                            aria-label={'Quitar «' + reason + '» de la lista'}
+                            onClick={() => {
+                              const list = removeReason(localStorage, reason)
+                              setReasons(list)
+                              setReason('')
+                              rememberReason(localStorage, '')
+                            }}
+                          >
+                            <Trash2 />
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <form
+                        className="stampRow"
+                        onSubmit={(e) => {
+                          e.preventDefault()
+                          try {
+                            const list = addReason(localStorage, newReason)
+                            const added = list.find((r) => r.toLowerCase() === newReason.replace(/\s+/g, ' ').trim().toLowerCase())
+                            setReasons(list)
+                            if (added) {
+                              setReason(added)
+                              rememberReason(localStorage, added)
+                            }
+                            setNewReason(null)
+                            setError('')
+                          } catch (err) {
+                            setError((err as Error).message)
+                          }
+                        }}
+                      >
+                        <input
+                          className="field"
+                          autoFocus
+                          value={newReason}
+                          maxLength={120}
+                          placeholder="Por ejemplo: Para su trámite"
+                          aria-label="Nuevo motivo"
+                          onChange={(e) => setNewReason(e.target.value)}
+                        />
+                        <button className="outline" type="submit">
+                          <Plus /> Guardar
+                        </button>
+                        <button className="outline" type="button" onClick={() => setNewReason(null)}>
+                          Cancelar
+                        </button>
+                      </form>
+                    )}
+                  </div>
                   <label>
                     Lugar (opcional)
                     <input
