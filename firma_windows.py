@@ -54,6 +54,8 @@ def describe(der: bytes) -> dict | None:
     if not cert.not_valid_before_utc <= now <= cert.not_valid_after_utc:
         return None
     issuer = _name(cert, issuer=True)
+    if _windows_device(issuer):
+        return None
     return {
         "id": hashlib.sha1(der).hexdigest().upper(),
         "name": _name(cert),
@@ -62,6 +64,14 @@ def describe(der: bytes) -> dict | None:
         "forDocuments": documents,
         "dnie": "RENIEC" in issuer.upper(),
     }
+
+
+# Certificados que Windows crea solo para el equipo o la cuenta de trabajo; no son de una persona.
+_DEVICE_ISSUERS = ("MS-ORGANIZATION-ACCESS", "MS-ORGANIZATION-P2P-ACCESS", "MICROSOFT INTUNE MDM DEVICE CA")
+
+
+def _windows_device(issuer: str) -> bool:
+    return issuer.strip().upper().startswith(_DEVICE_ISSUERS)
 
 
 def ordered(found: list[dict]) -> list[dict]:

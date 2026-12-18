@@ -116,6 +116,12 @@ class CardSignerTest(unittest.TestCase):
         self.assertFalse(listed[1]["forDocuments"])
         self.assertEqual(len(listed[0]["id"]), 40)
 
+    def test_list_hides_windows_work_account_certificates(self):
+        _, device, _ = card(name="5fe5b3a4-5d64-4d49-baac-b07f424e85e2", issuer="MS-Organization-Access")
+        _, p2p, _ = card(name="Equipo", issuer="MS-Organization-P2P-Access [2026]")
+        self.assertIsNone(firma_windows.describe(der(device)))
+        self.assertIsNone(firma_windows.describe(der(p2p)))
+
 
 class CardApiTest(unittest.TestCase):
     def setUp(self):
