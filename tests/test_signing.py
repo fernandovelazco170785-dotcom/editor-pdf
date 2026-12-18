@@ -82,6 +82,9 @@ class TestSigning(unittest.TestCase):
         self.assertEqual(embedded.sig_object["/Location"], "Lima")
         with fitz.open("pdf", signed) as doc:
             self.assertIn("Fernando Velazco Ñañez", doc[1].get_text())
+            # Como ReFirma: el motivo y la fecha con segundos y zona horaria.
+            self.assertIn("Motivo: Conformidad", doc[1].get_text())
+            self.assertRegex(doc[1].get_text(), r"Fecha: \d\d/\d\d/\d{4} \d\d:\d\d:\d\d[+-]\d{4}")
             self.assertEqual(doc[0].get_text().strip(), "Contrato, página 1")
         invisible = signing.sign_pdf(document(), pfx, "clave-2026")
         self.assertTrue(validate(invisible, cert)[1].valid)

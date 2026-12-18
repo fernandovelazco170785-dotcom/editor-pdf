@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from io import BytesIO
 from pathlib import PurePath
 import secrets
+import textwrap
 import zipfile
 
 from cryptography.hazmat.primitives.serialization import pkcs12
@@ -78,10 +79,20 @@ def load_image(raw: bytes | None):
     return image.convert("RGBA" if "A" in image.getbands() or image.mode == "P" else "RGB")
 
 
-def _style(box, image) -> TextStampStyle:
+def _stamp_text(name: str, reason: str) -> str:
+    """Texto del recuadro, como el de ReFirma: nombre del certificado, motivo y fecha con segundos."""
+    def lines(text):
+        text = " ".join(text.split()).replace("%", "%%")
+        return textwrap.wrap(text, 26, break_long_words=True) or [""]
+    out = ["Firmado digitalmente por:", *lines(name)]
+    if reason.strip():
+        out += lines("Motivo: " + reason)
+    return "\n".join(out + ["Fecha: %(ts)s"])
+
+
+def _style(box, image, stamp_text: str) -> TextStampStyle:
     """Texto de la firma; con imagen, la imagen a la izquierda (o arriba si el recuadro es angosto)."""
-    text = dict(stamp_text="Firmado digitalmente por:\n%(signer)s\nFecha: %(ts)s",
-                timestamp_format="%d/%m/%Y %H:%M %Z", border_width=1)
+    text = dict(stamp_text=stamp_text, timestamp_format="%d/%m/%Y %H:%M:%S%z", border_width=0)
     shrink = layout.InnerScaling.SHRINK_TO_FIT
     if image is None or box is None:
         return TextStampStyle(**text, inner_content_layout=layout.SimpleBoxLayoutRule(
@@ -124,7 +135,7 @@ def _sign_with(data: bytes, signer, cert, *, reason: str = "", location: str = "
     meta = signers.PdfSignatureMetadata(field_name=name, reason=reason.strip() or None,
                                         location=location.strip() or None, name=signer_name(cert),
                                         md_algorithm=digest)
-    style = _style(box, image)
+    style = _style(box, image, _stamp_text(signer_name(cert), reason))
     out = BytesIO()
     signers.PdfSigner(meta, signer=signer, stamp_style=style, new_field_spec=spec).sign_pdf(writer, output=out)
     return out.getvalue()
