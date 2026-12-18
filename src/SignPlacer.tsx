@@ -104,9 +104,14 @@ export function SignPlacer({ docKey, page, place, onPlace, image }: Props) {
     )
   }
 
-  const pxHeight = (sheet.current?.getBoundingClientRect().height || 400) * place.h
+  const shown = sheet.current?.getBoundingClientRect()
+  const pxHeight = (shown?.height || 400) * place.h,
+    pxWidth = (shown?.width || 300) * place.w
   // Igual que en el PDF: si el recuadro es angosto, la imagen va arriba y el texto abajo.
   const tall = !!image && place.w * page.w < 1.3 * place.h * page.h
+  // El texto se achica para caber, como en el PDF (unos 26 caracteres por línea).
+  const textWidth = image && !tall ? pxWidth * 0.55 : pxWidth - 8
+  const fontSize = Math.max(4, Math.min(11, (tall ? pxHeight * 0.45 : pxHeight) / 5.5, textWidth / 16))
   return (
     <div className="signPlacer">
       {error && <small className="error">{error}</small>}
@@ -123,7 +128,7 @@ export function SignPlacer({ docKey, page, place, onPlace, image }: Props) {
             top: place.y * 100 + '%',
             width: place.w * 100 + '%',
             height: place.h * 100 + '%',
-            fontSize: Math.max(5, Math.min(11, pxHeight / 5.5)) + 'px',
+            fontSize: fontSize + 'px',
           }}
           onPointerDown={(e) => start('move', e)}
           onKeyDown={key}
