@@ -110,6 +110,13 @@ class Pkcs11Test(unittest.TestCase):
             listed = library.certificates(slot)
         self.assertEqual(len(listed), 4)  # Los tres de la tarjeta y el de la CA.
 
+    def test_real_library_reports_natural_layout_on_linux(self):
+        import ctypes
+        with firma_pkcs11.Library(MODULE) as library:
+            raw = ctypes.create_string_buffer(128)
+            self.assertEqual(library._lib.C_GetInfo(raw), 0)
+            self.assertIs(firma_pkcs11.packed_from_info(raw.raw), False)
+
     def test_api_lists_and_signs_with_the_pin(self):
         client, headers = app.test_client(), {"X-Pliego": "1"}
         original = firma_windows.AVAILABLE
@@ -150,14 +157,6 @@ class PackingTest(unittest.TestCase):
         self.assertTrue(firma_pkcs11.packed_from_info(self.info(8, True), 8))
         self.assertFalse(firma_pkcs11.packed_from_info(self.info(8, False), 8))
         self.assertIsNone(firma_pkcs11.packed_from_info(bytes(128), 4))
-
-    @unittest.skipUnless(MODULE, "Hace falta SoftHSM")
-    def test_real_library_reports_natural_layout_on_linux(self):
-        import ctypes
-        with firma_pkcs11.Library(MODULE) as library:
-            raw = ctypes.create_string_buffer(128)
-            self.assertEqual(library._lib.C_GetInfo(raw), 0)
-            self.assertIs(firma_pkcs11.packed_from_info(raw.raw), False)
 
 
 class LibrariesTest(unittest.TestCase):
