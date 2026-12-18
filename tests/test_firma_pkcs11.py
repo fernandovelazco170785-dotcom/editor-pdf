@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 import zipfile
 
 from cryptography.hazmat.primitives import serialization
@@ -109,6 +110,24 @@ class Pkcs11Test(unittest.TestCase):
             library._find = picky
             listed = library.certificates(slot)
         self.assertEqual(len(listed), 4)  # Los tres de la tarjeta y el de la CA.
+
+    def test_card_that_hides_certificates_until_the_pin_signs_with_its_signing_certificate(self):
+        original = firma_pkcs11.Library.certificates
+
+        def hides(library, slot, pin=None):
+            listed = original(library, slot, pin)
+            if pin is None and listed:
+                raise firma_pkcs11.P11Error("falla", 0x5, "C_FindObjects")
+            return listed
+        with unittest.mock.patch.object(firma_pkcs11.Library, "certificates", hides):
+            listed = firma_pkcs11.certificates()
+            self.assertEqual(len(listed), 1)
+            self.assertTrue(listed[0]["hidden"] and listed[0]["pin"] and listed[0]["forDocuments"])
+            key = listed[0]["id"]
+            signed = signing.sign_pdf_card(document(), key, pin=PIN, page=0, box=(300, 60, 520, 130))
+            self.assertTrue(check(signed, self.ec_ca).valid)  # El primero «para firmar», no el AUT.
+            with self.assertRaisesRegex(firma_windows.CardError, "PIN no es correcto"):
+                signing.sign_pdf_card(document(), key, pin="000000")
 
     def test_real_library_reports_natural_layout_on_linux(self):
         import ctypes

@@ -306,26 +306,36 @@ class Library:
                 continue
         return wanted
 
-    def certificates(self, slot: int) -> list[tuple[bytes, bytes, str]]:
-        """(certificado DER, CKA_ID, etiqueta) de cada certificado público de la tarjeta."""
+    def _login(self, session, pin: str):
+        secret = pin.encode("utf-8")
+        self._call("C_Login", "abrir la tarjeta con tu PIN", session, ctypes.c_ulong(CKU_USER),
+                   ctypes.c_char_p(secret), ctypes.c_ulong(len(secret)))
+
+    def certificates(self, slot: int, pin: str | None = None) -> list[tuple[bytes, bytes, str]]:
+        """(certificado DER, CKA_ID, etiqueta) de cada certificado de la tarjeta. Con pin, entra
+        primero con el PIN: algunas tarjetas solo dejan ver sus certificados así."""
         with self.session(slot) as session:
-            result = []
-            for handle in self._handles(session, CKO_CERTIFICATE):
-                der = self._attribute(session, handle, CKA_VALUE)
-                try:
-                    label = _text(self._attribute(session, handle, CKA_LABEL))
-                except P11Error:
-                    label = ""
-                result.append((der, self._attribute(session, handle, CKA_ID), label))
-            return result
+            if pin is not None:
+                self._login(session, pin)
+            try:
+                result = []
+                for handle in self._handles(session, CKO_CERTIFICATE):
+                    der = self._attribute(session, handle, CKA_VALUE)
+                    try:
+                        label = _text(self._attribute(session, handle, CKA_LABEL))
+                    except P11Error:
+                        label = ""
+                    result.append((der, self._attribute(session, handle, CKA_ID), label))
+                return result
+            finally:
+                if pin is not None:
+                    self._lib.C_Logout(session)
 
 
     def sign(self, slot: int, cka_id: bytes, pin: str, digest: bytes, ecdsa: bool) -> bytes:
         """Firma el resumen SHA-256 con la clave privada que tiene ese CKA_ID."""
         with self.session(slot) as session:
-            secret = pin.encode("utf-8")
-            self._call("C_Login", "abrir la tarjeta con tu PIN", session, ctypes.c_ulong(CKU_USER),
-                       ctypes.c_char_p(secret), ctypes.c_ulong(len(secret)))
+            self._login(session, pin)
             try:
                 keys = self._find(session, CKO_PRIVATE_KEY, cka_id)
                 if not keys:
@@ -389,9 +399,28 @@ def certificates() -> list[dict]:
                         item = describe(der)
                         if item:
                             found.append(dict(item, id=_key(path, slot, cka_id), pin=True))
+            except P11Error as error:
+                if error.code in _SEARCH_ERRORS:
+                    # La tarjeta no deja ver sus certificados sin el PIN: se leen al firmar.
+                    found.append(_hidden(path, slot))
             except (CardError, OSError):
                 continue
     return ordered(found)
+
+
+def _hidden(path: str, slot: int) -> dict:
+    """Entrada para una tarjeta que solo muestra sus certificados después del PIN."""
+    return {"id": _key(path, slot, b""), "name": "Certificado de firma de tu DNIe", "issuer": "",
+            "expires": "", "forDocuments": True, "dnie": True, "pin": True, "hidden": True}
+
+
+def _signing_certificate(listed: list[tuple[bytes, bytes, str]]) -> tuple[bytes, bytes]:
+    """El certificado «para firmar» de la tarjeta (en el DNIe, el de firma y no el de identidad)."""
+    usable = [dict(item, der=der, cka_id=cka_id) for der, cka_id, _ in listed if (item := describe(der))]
+    choice = next((c for c in ordered(usable) if c["forDocuments"]), None)
+    if choice is None:
+        raise CardError("La tarjeta no tiene un certificado vigente para firmar documentos.")
+    return choice["der"], choice["cka_id"]
 
 
 def _parse(key: str) -> tuple[str, int, bytes]:
@@ -409,6 +438,16 @@ def open_signer(key: str, pin: str):
     if not pin:
         raise CardError("Escribe el PIN de tu DNIe para firmar.")
     path, slot, cka_id = _parse(key)
+    if not cka_id:
+        # Tarjeta que muestra sus certificados solo con el PIN: entra, elige el de firma y firma.
+        with Library(path) as library:
+            listed = library.certificates(slot, pin)
+            der, cka_id = _signing_certificate(listed)
+            cert = x509.load_der_x509_certificate(der)
+            ecdsa = isinstance(cert.public_key(), ec.EllipticCurvePublicKey)
+            chain = chain_for(der, [d for d, _, _ in listed if d != der])
+            yield CardSigner(der, lambda digest: library.sign(slot, cka_id, pin, digest, ecdsa), chain), cert
+        return
     with _reading(path, slot) as (library, listed):
         der = next((d for d, i, _ in listed if i == cka_id), None)
         if der is None:
@@ -446,8 +485,44 @@ def _retry_with_locking(path: str, slot: int):
         print(f"    Iniciando con bloqueos del sistema tampoco funcionó{detail}.")
 
 
+def _try_with_pin(path: str, slot: int):
+    """Para el diagnóstico con --pin: entra con el PIN, lista los certificados y sale. No firma."""
+    import getpass
+    print("    Ahora pruebo entrar con tu PIN. Escríbelo con cuidado: varios errores seguidos lo bloquean.")
+    pin = getpass.getpass("    PIN del DNIe (no se muestra ni se guarda; Enter vacío para saltar): ")
+    if not pin:
+        print("    Prueba con PIN saltada.")
+        return
+    try:
+        with Library(path) as library:
+            listed = library.certificates(slot, pin)
+    except (CardError, OSError) as error:
+        detail = f" ({error.function} devolvió 0x{error.code:X})" if isinstance(error, P11Error) else ""
+        print(f"    Con el PIN tampoco: {error}{detail}")
+        return
+    finally:
+        pin = None
+    print(f"    Con el PIN se ven {len(listed)} certificados.")
+    _print_certificates(listed)
+
+
+def _print_certificates(listed):
+    if not listed:
+        print("    No hay certificados visibles.")
+    for der, _, label in listed:
+        item = describe(der)
+        if item:
+            use = "para firmar" if item["forDocuments"] else "para identificarte"
+            print(f"    Certificado: {item['name']} · {use} · emitido por {item['issuer']}"
+                  f" · vence {item['expires']}")
+        else:
+            print(f"    Certificado sin uso para firmar: {label}")
+
+
 def main() -> int:
-    """Muestra qué lectores, tarjetas y certificados ve Pliego. No pide el PIN ni firma."""
+    """Muestra qué lectores, tarjetas y certificados ve Pliego. No firma. Con --pin, si la tarjeta
+    no muestra sus certificados sin el PIN, lo pide (sin guardarlo) para probar."""
+    with_pin = "--pin" in sys.argv[1:]
     paths = libraries()
     if not paths:
         print("No encontré ninguna librería de DNIe o token en este equipo.")
@@ -480,17 +555,10 @@ def main() -> int:
                             print(f"    Detalle: {error.function} devolvió 0x{error.code:X}.")
                             _explore(library, slot)
                             _retry_with_locking(path, slot)
+                            if with_pin and error.code in _SEARCH_ERRORS:
+                                _try_with_pin(path, slot)
                         continue
-                    if not listed:
-                        print("    No hay certificados visibles sin PIN.")
-                    for der, _, label in listed:
-                        item = describe(der)
-                        if item:
-                            use = "para firmar" if item["forDocuments"] else "para identificarte"
-                            print(f"    Certificado: {item['name']} · {use} · emitido por {item['issuer']}"
-                                  f" · vence {item['expires']}")
-                        else:
-                            print(f"    Certificado sin uso para firmar: {label}")
+                    _print_certificates(listed)
         except CardError as error:
             print(f"  {error}")
     return 0

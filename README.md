@@ -70,6 +70,8 @@ Si tu DNIe no aparece en «Personal», Pliego también lo busca con la librería
 .\.venv\Scripts\python.exe firma_pkcs11.py
 ```
 
+Algunos DNIe muestran sus certificados solo después del PIN. Entonces Pliego ofrece **Certificado de firma de tu DNIe**, y al firmar entra con tu PIN y usa el certificado de firma, no el de identidad. Para probarlo sin firmar, agrega `--pin` al comando de arriba: pide el PIN sin mostrarlo ni guardarlo.
+
 ### Editar un escaneo o una foto
 
 1. Abre el PDF escaneado. Para trabajar con un JPG o PNG, crea primero una página e insértalo con **Imagen**.

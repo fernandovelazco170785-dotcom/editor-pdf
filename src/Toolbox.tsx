@@ -162,6 +162,8 @@ type CardCertificate = {
   dnie: boolean
   /** Se firma con la librería del DNIe: Pliego pide el PIN en vez de Windows. */
   pin?: boolean
+  /** La tarjeta muestra sus certificados solo con el PIN: se elige el de firma al firmar. */
+  hidden?: boolean
 }
 type SignatureCheck = {
   field: string
@@ -1007,16 +1009,22 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
                         <select className="field" value={cardId} onChange={(e) => setCardId(e.target.value)}>
                           {cards.map((c) => (
                             <option key={c.id} value={c.id}>
-                              {c.name + (c.forDocuments ? ' · para firmar' : ' · para identificarte') +
-                                ' · vence ' + c.expires}
+                              {c.hidden
+                                ? c.name + ' · se lee con tu PIN'
+                                : c.name + (c.forDocuments ? ' · para firmar' : ' · para identificarte') +
+                                  ' · vence ' + c.expires}
                             </option>
                           ))}
                         </select>
                         <small>
-                          Emitido por {cards.find((c) => c.id === cardId)?.issuer}.{' '}
-                          {cards.some((c) => c.dnie && c.forDocuments)
-                            ? 'Usa el que dice «para firmar», como en ReFirma.'
-                            : ''}
+                          {cards.find((c) => c.id === cardId)?.hidden
+                            ? 'Tu DNIe muestra sus certificados solo con el PIN. Al firmar, Pliego usa el de firma, como ReFirma.'
+                            : <>
+                                Emitido por {cards.find((c) => c.id === cardId)?.issuer}.{' '}
+                                {cards.some((c) => c.dnie && c.forDocuments)
+                                  ? 'Usa el que dice «para firmar», como en ReFirma.'
+                                  : ''}
+                              </>}
                         </small>
                       </label>
                     )}
