@@ -56,3 +56,12 @@ export function fitSize(width: number, height: number, max = 900) {
   const factor = Math.min(1, max / Math.max(width, height))
   return { width: Math.max(1, Math.round(width * factor)), height: Math.max(1, Math.round(height * factor)) }
 }
+
+/** Convierte una imagen guardada (data:…;base64,…) en un archivo para enviarlo al firmar.
+ *  No usa fetch(): la política de seguridad de Pliego solo deja pedir datos al propio servidor. */
+export function dataUrlBlob(url: string): Blob {
+  const match = /^data:([^;,]+);base64,(.*)$/s.exec(url)
+  if (!match) throw Error('La imagen guardada está dañada. Vuelve a agregarla.')
+  const bytes = Uint8Array.from(atob(match[2]), (c) => c.charCodeAt(0))
+  return new Blob([bytes], { type: match[1] })
+}

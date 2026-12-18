@@ -38,7 +38,7 @@ import {
 } from 'lucide-react'
 import { api, prepareDoc, save, spec, uid, type Doc, type Sheet } from './model'
 import { SignPlacer, cornerPlace, type Place } from './SignPlacer'
-import { addSignature, fitSize, listSignatures, type Signature } from './signatures'
+import { addSignature, dataUrlBlob, fitSize, listSignatures, type Signature } from './signatures'
 import { canSaveToDisk, kindFor, pickToSave, writeFile } from './files'
 
 const tools = [
@@ -481,7 +481,7 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
   }
   async function addStamp(data: FormData) {
     if (!visibleSign || !stampData) return
-    data.set('stamp', await (await fetch(stampData)).blob(), 'imagen.png')
+    data.set('stamp', dataUrlBlob(stampData), 'imagen.png')
   }
   async function signDocument() {
     const secret = certificatePassword

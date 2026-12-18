@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import {
   addSignature,
   clearBackground,
+  dataUrlBlob,
   fitSize,
   listSignatures,
   MAX_SIGNATURES,
@@ -68,4 +69,11 @@ test('vuelve transparente el fondo claro y conserva el trazo', () => {
 test('reduce firmas grandes sin deformarlas', () => {
   assert.deepEqual(fitSize(1800, 600), { width: 900, height: 300 })
   assert.deepEqual(fitSize(300, 100), { width: 300, height: 100 })
+})
+
+test('la imagen guardada se convierte en archivo sin fetch (la política del sitio lo bloquea)', async () => {
+  const blob = dataUrlBlob('data:image/png;base64,iVBORw0KGgo=')
+  assert.equal(blob.type, 'image/png')
+  assert.deepEqual([...new Uint8Array(await blob.arrayBuffer())], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+  assert.throws(() => dataUrlBlob('https://otro.sitio/escudo.png'), /dañada/)
 })
