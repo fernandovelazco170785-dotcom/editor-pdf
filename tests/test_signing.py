@@ -333,6 +333,19 @@ class TestSigningAPI(unittest.TestCase):
                         stamp=crest(fmt="JPEG"))
         self.assertTrue(validate(res.data, cert)[1].valid)
 
+    def test_crest_loses_empty_borders_so_the_text_sits_next_to_it(self):
+        from PIL import Image
+        img = Image.new("RGBA", (300, 200), (255, 255, 255, 0))
+        img.paste((10, 40, 120, 255), (100, 50, 180, 150))
+        out = io.BytesIO()
+        img.save(out, "PNG")
+        self.assertEqual(signing.load_image(out.getvalue()).size, (80, 100))
+        white = Image.new("RGB", (300, 200), "white")
+        white.paste((10, 40, 120), (20, 30, 60, 90))
+        out = io.BytesIO()
+        white.save(out, "PNG")
+        self.assertEqual(signing.load_image(out.getvalue()).size, (40, 60))
+
     def test_place_and_image_refusals(self):
         pfx, _ = certificate()
         doc = self.open(document())

@@ -79,7 +79,15 @@ def load_image(raw: bytes | None):
     if image.width * image.height > 25_000_000:
         raise ValueError("La imagen del recuadro es demasiado grande.")
     image.thumbnail((900, 900))
-    return image.convert("RGBA" if "A" in image.getbands() or image.mode == "P" else "RGB")
+    image = image.convert("RGBA" if "A" in image.getbands() or image.mode == "P" else "RGB")
+    # Sin bordes transparentes ni blancos alrededor: así el texto queda pegado al escudo.
+    from PIL import ImageChops
+
+    rgba = image.convert("RGBA")
+    visible = rgba.getchannel("A").point(lambda v: 255 if v > 8 else 0)
+    ink = rgba.convert("L").point(lambda v: 255 if v < 245 else 0)
+    box = ImageChops.multiply(visible, ink).getbbox()
+    return image.crop(box) if box else image
 
 
 class _Helvetica(SimpleFontEngine):
@@ -128,8 +136,9 @@ def _style(box, image, stamp_text: str) -> TextStampStyle:
             margins=layout.Margins.uniform(4), inner_content_scaling=shrink))
     w, h = box[2] - box[0], box[3] - box[1]
     if w >= 1.3 * h:
-        side = min(w * 0.42, h * max(image.width / image.height, 0.5))
-        picture = layout.Margins(left=4, right=w - side, top=4, bottom=4)
+        # El ancho que de verdad ocupa la imagen, para que el texto vaya pegado a ella, como en ReFirma.
+        side = min(w * 0.42, (h - 8) * image.width / image.height)
+        picture = layout.Margins(left=4, right=w - 4 - side, top=4, bottom=4)
         words = layout.Margins(left=side + 4, right=4, top=4, bottom=4)
         x_align = layout.AxisAlignment.ALIGN_MIN
     else:
