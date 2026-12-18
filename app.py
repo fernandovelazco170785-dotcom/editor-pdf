@@ -652,6 +652,11 @@ def main():
     parser.add_argument("--port", type=int, default=5193 if getattr(sys, "frozen", False) else 5186)
     parser.add_argument("--server", action="store_true", help="Solo servidor para desarrollo")
     args = parser.parse_args()
+    if sys.stderr:
+        import faulthandler
+        # Si una librería de Windows (por ejemplo, la del DNIe) cierra Python de golpe,
+        # en la consola queda dónde fue, en vez de solo «Failed to fetch» en el navegador.
+        faulthandler.enable()
     try:
         server = create_server(app, host="127.0.0.1", port=args.port, threads=4)
     except OSError:
