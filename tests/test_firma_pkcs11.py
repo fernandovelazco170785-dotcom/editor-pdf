@@ -131,6 +131,35 @@ class Pkcs11Test(unittest.TestCase):
         self.assertIn("PIN no es correcto", res.get_json()["error"])
 
 
+class PackingTest(unittest.TestCase):
+    """CK_INFO con descripción de texto: empaquetado a 1 byte o alineación natural."""
+
+    @staticmethod
+    def info(ulong, packed):
+        start = 34 if packed else -(-34 // ulong) * ulong
+        raw = bytearray(128)
+        raw[0:2] = b"\x02\x28"
+        raw[2:34] = b"Fabricante".ljust(32)
+        raw[start:start + ulong] = bytes(ulong)  # flags en cero
+        raw[start + ulong:start + ulong + 32] = b"Libreria PKCS11".ljust(32)
+        return bytes(raw)
+
+    def test_detects_windows_layouts(self):
+        self.assertTrue(firma_pkcs11.packed_from_info(self.info(4, True), 4))
+        self.assertFalse(firma_pkcs11.packed_from_info(self.info(4, False), 4))
+        self.assertTrue(firma_pkcs11.packed_from_info(self.info(8, True), 8))
+        self.assertFalse(firma_pkcs11.packed_from_info(self.info(8, False), 8))
+        self.assertIsNone(firma_pkcs11.packed_from_info(bytes(128), 4))
+
+    @unittest.skipUnless(MODULE, "Hace falta SoftHSM")
+    def test_real_library_reports_natural_layout_on_linux(self):
+        import ctypes
+        with firma_pkcs11.Library(MODULE) as library:
+            raw = ctypes.create_string_buffer(128)
+            self.assertEqual(library._lib.C_GetInfo(raw), 0)
+            self.assertIs(firma_pkcs11.packed_from_info(raw.raw), False)
+
+
 class LibrariesTest(unittest.TestCase):
     def test_only_existing_libraries_are_listed(self):
         original = os.environ.get("PLIEGO_PKCS11")

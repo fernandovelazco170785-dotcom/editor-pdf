@@ -72,8 +72,29 @@ def _fail(code: int, step: str, function: str = ""):
     raise P11Error(message, code, function)
 
 
-# Errores que pueden venir de leer mal las estructuras: se reintenta con el otro empaquetado.
-_LAYOUT_ERRORS = {0x5, 0x7, 0x12, 0x13, 0xD0, 0xD1}
+# Si la búsqueda por clase da uno de estos errores, se revisan todos los objetos uno por uno.
+_SEARCH_ERRORS = {0x5, 0x7, 0x12, 0x13, 0xD0, 0xD1}
+
+
+def _printable(raw: bytes) -> bool:
+    return bool(raw) and all(0x20 <= b < 0x7F for b in raw)
+
+
+def packed_from_info(raw: bytes, ulong: int = ctypes.sizeof(ctypes.c_ulong)) -> bool | None:
+    """Deduce el empaquetado de las estructuras a partir de lo que C_GetInfo escribió.
+
+    CK_INFO es: versión (2 bytes), fabricante (32), flags (CK_ULONG), descripción (32), versión.
+    Empaquetada a 1 byte, la descripción empieza en 34 + ulong; con alineación natural, los
+    flags se alinean y la descripción empieza más adelante. La descripción es texto relleno con
+    espacios, así que se mira dónde aparece texto. None si no se puede saber.
+    """
+    packed = 34 + ulong
+    natural = -(-34 // ulong) * ulong + ulong
+    if _printable(raw[packed:packed + 4]) and _printable(raw[packed + 28:packed + 32]):
+        return True
+    if _printable(raw[natural:natural + 4]) and _printable(raw[natural + 28:natural + 32]):
+        return False
+    return None
 
 
 class _Pack(ctypes.Structure):
@@ -143,9 +164,20 @@ class Library:
         if rv not in (CKR_OK, CKR_CRYPTOKI_ALREADY_INITIALIZED):
             _fail(rv, "iniciarse")
         self._owner = rv == CKR_OK
-        # Cryptoki en Windows usa estructuras empaquetadas a 1 byte; algunas librerías no.
-        self.packed = _WINDOWS
+        # Cryptoki en Windows usa estructuras empaquetadas a 1 byte, pero algunas librerías
+        # (como la del lector Bit4id) no: se deduce antes de mandarle ninguna estructura.
+        self.packed = self._detect_packing() if _WINDOWS else False
 
+    def _detect_packing(self) -> bool:
+        raw = ctypes.create_string_buffer(b"\0" * 128, 128)
+        try:
+            if self._lib.C_GetInfo(raw) == CKR_OK:
+                found = packed_from_info(raw.raw)
+                if found is not None:
+                    return found
+        except (AttributeError, OSError):
+            pass
+        return True
     def close(self):
         if self._owner:
             self._lib.C_Finalize(None)
@@ -234,7 +266,7 @@ class Library:
         try:
             return self._find(session, kind)
         except P11Error as error:
-            if error.code not in _LAYOUT_ERRORS:
+            if error.code not in _SEARCH_ERRORS:
                 raise
         wanted = []
         for handle in self._find(session, None):
@@ -245,7 +277,8 @@ class Library:
                 continue
         return wanted
 
-    def _read_certificates(self, slot: int) -> list[tuple[bytes, bytes, str]]:
+    def certificates(self, slot: int) -> list[tuple[bytes, bytes, str]]:
+        """(certificado DER, CKA_ID, etiqueta) de cada certificado público de la tarjeta."""
         with self.session(slot) as session:
             result = []
             for handle in self._handles(session, CKO_CERTIFICATE):
@@ -257,24 +290,6 @@ class Library:
                 result.append((der, self._attribute(session, handle, CKA_ID), label))
             return result
 
-    def certificates(self, slot: int) -> list[tuple[bytes, bytes, str]]:
-        """(certificado DER, CKA_ID, etiqueta) de cada certificado público de la tarjeta.
-
-        Si falla con un error que puede venir del empaquetado de las estructuras, reintenta con
-        el otro y se queda con el que funcionó (también para firmar después).
-        """
-        try:
-            return self._read_certificates(slot)
-        except P11Error as error:
-            if error.code not in _LAYOUT_ERRORS:
-                raise
-            first = error
-        self.packed = not self.packed
-        try:
-            return self._read_certificates(slot)
-        except P11Error:
-            self.packed = not self.packed
-            raise first from None
 
     def sign(self, slot: int, cka_id: bytes, pin: str, digest: bytes, ecdsa: bool) -> bytes:
         """Firma el resumen SHA-256 con la clave privada que tiene ese CKA_ID."""
@@ -311,7 +326,7 @@ def certificates() -> list[dict]:
                 for slot in library.slots():
                     try:
                         listed = library.certificates(slot)
-                    except CardError:
+                    except (CardError, OSError):
                         continue
                     for der, cka_id, _ in listed:
                         item = describe(der)
@@ -349,21 +364,19 @@ def open_signer(key: str, pin: str):
 
 
 def _explore(library: Library, slot: int):
-    """Para el diagnóstico: cuenta los objetos visibles sin PIN con cada empaquetado."""
-    for packed in (True, False):
-        library.packed = packed
-        try:
-            with library.session(slot) as session:
-                handles = library._find(session, None)
-                classes = []
-                for handle in handles:
-                    try:
-                        classes.append(int.from_bytes(library._attribute(session, handle, CKA_CLASS), sys.byteorder))
-                    except P11Error as error:
-                        classes.append(f"error 0x{error.code:X}")
-                print(f"    Empaquetado {'1 byte' if packed else 'natural'}: {len(handles)} objetos, clases {classes}")
-        except P11Error as error:
-            print(f"    Empaquetado {'1 byte' if packed else 'natural'}: {error.function} devolvió 0x{error.code:X}")
+    """Para el diagnóstico: cuenta los objetos visibles sin PIN y su clase."""
+    try:
+        with library.session(slot) as session:
+            handles = library._find(session, None)
+            classes = []
+            for handle in handles:
+                try:
+                    classes.append(int.from_bytes(library._attribute(session, handle, CKA_CLASS), sys.byteorder))
+                except P11Error as error:
+                    classes.append(f"error 0x{error.code:X}")
+            print(f"    Objetos visibles sin PIN: {len(handles)}, clases {classes}")
+    except P11Error as error:
+        print(f"    Al listar objetos, {error.function} devolvió 0x{error.code:X}.")
 
 
 def main() -> int:
@@ -375,7 +388,13 @@ def main() -> int:
     for path in paths:
         print(f"Librería: {path}")
         try:
-            with Library(path) as library:
+            library = Library(path)
+        except CardError as error:
+            print(f"  {error}")
+            continue
+        print(f"  Estructuras: {'empaquetadas a 1 byte' if library.packed else 'con alineación natural'}")
+        try:
+            with library:
                 slots = library.slots()
                 if not slots:
                     print("  No ve ninguna tarjeta en el lector.")
@@ -385,6 +404,9 @@ def main() -> int:
                         token = library.token_info(slot)
                         print(f"  Tarjeta: {token['label']} ({token['manufacturer']}, {token['model']})")
                         listed = library.certificates(slot)
+                    except OSError as error:
+                        print(f"    La librería falló al leer la tarjeta: {error}")
+                        continue
                     except CardError as error:
                         print(f"    {error}")
                         if isinstance(error, P11Error):
