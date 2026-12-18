@@ -160,6 +160,8 @@ type CardCertificate = {
   expires: string
   forDocuments: boolean
   dnie: boolean
+  /** Se firma con la librería del DNIe: Pliego pide el PIN en vez de Windows. */
+  pin?: boolean
 }
 type SignatureCheck = {
   field: string
@@ -403,6 +405,7 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
       .join('\n\n') || ''
   const textFile = (s: string) =>
     save(new Blob(['\ufeff', s], { type: 'text/plain;charset=UTF-8' }), name + '.txt')
+  const askPin = signSource === 'card' && !!cards?.find((c) => c.id === cardId)?.pin
   async function findCards() {
     setSearching(true)
     setError('')
@@ -420,6 +423,7 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
   }
   function chooseSource(source: 'file' | 'card') {
     setSignSource(source)
+    setCertificatePassword('')
     if (source === 'card' && !cards && !searching) findCards()
   }
   // Lo que identifica al certificado en la petición: el archivo y su contraseña, o el certificado del DNIe.
@@ -436,6 +440,7 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
     setCertificatePassword('')
     if (signSource === 'card') {
       if (!cardId) throw Error('Coloca tu DNIe en el lector y pulsa Buscar mi DNIe.')
+      if (askPin && !secret) throw Error('Escribe el PIN de tu DNIe.')
     } else {
       if (!certificate) throw Error('Elige tu certificado .p12 o .pfx.')
       if (!secret) throw Error('Escribe la contraseña del certificado.')
@@ -452,7 +457,7 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
     data.set('key', doc.key)
     data.set('pages', new Blob([JSON.stringify(pages.map((p) => spec(p)))]))
     addCertificate(data, { visible: visibleSign, page: +signPage, reason, location: place })
-    if (signSource === 'file') data.set('password', secret)
+    if (signSource === 'file' || askPin) data.set('password', secret)
     const signed = await (await api('sign', data)).blob()
     if (target) {
       await writeFile(target, signed)
@@ -469,7 +474,7 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
     const data = new FormData()
     for (const f of signFiles) data.append('file', f)
     addCertificate(data, { visible: visibleSign, page: signWhere, reason, location: place })
-    if (signSource === 'file') data.set('password', secret)
+    if (signSource === 'file' || askPin) data.set('password', secret)
     const res = await api('sign-batch', data)
     const signed = Number(res.headers.get('X-Signed')),
       failed = Number(res.headers.get('X-Failed'))
@@ -1015,6 +1020,22 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
                         </small>
                       </label>
                     )}
+                    {askPin && (
+                      <label>
+                        PIN de tu DNIe
+                        <input
+                          className="field"
+                          type="password"
+                          inputMode="numeric"
+                          autoComplete="off"
+                          value={certificatePassword}
+                          onChange={(e) => setCertificatePassword(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') run()
+                          }}
+                        />
+                      </label>
+                    )}
                     {cardNotice && <p className="toolNote">{cardNotice}</p>}
                     <button className="outline" disabled={searching} onClick={findCards}>
                       <KeyRound /> {searching ? 'Buscando…' : cards ? 'Buscar otra vez' : 'Buscar mi DNIe'}
@@ -1072,11 +1093,15 @@ export function Toolbox({ doc, pages, current, close, discuss, go, action, commi
                   </label>
                 )}
                 <small>
-                  {signSource === 'card'
+                  {askPin
+                    ? 'Pliego pasa el PIN al DNIe solo para esta firma, no lo guarda y lo borra del formulario al firmar. La firma se hace dentro del DNIe. Revisa bien el PIN: el DNIe se bloquea tras varios intentos fallidos.'
+                    : signSource === 'card'
                     ? 'Coloca tu DNIe en el lector. Al firmar, Windows te pide el PIN en su propia ventana: Pliego no lo ve ni lo guarda, y la firma se hace dentro del DNIe.'
                     : 'El certificado y su contraseña solo los usa Pliego en tu PC para esta firma. No se guardan, no se envían a internet y la contraseña se borra del formulario al firmar.'}{' '}
                   {signScope === 'many'
-                    ? (signSource === 'card'
+                    ? (askPin
+                        ? 'El PIN se escribe una sola vez para todos. '
+                        : signSource === 'card'
                         ? 'Windows suele pedir el PIN una sola vez para todos. '
                         : 'La contraseña se pide una sola vez para todos. ') +
                       'Los PDF firmados se guardan juntos en un ZIP y tus archivos no cambian; si alguno no se puede firmar, el ZIP explica por qué.'

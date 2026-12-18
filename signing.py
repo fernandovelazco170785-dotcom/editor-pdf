@@ -94,13 +94,29 @@ def sign_pdf(data: bytes, pfx: bytes, password: str, *, reason: str = "", locati
     return _sign_with(data, signer, cert, reason=reason, location=location, page=page, box=box)
 
 
-def sign_pdf_card(data: bytes, thumbprint: str, *, reason: str = "", location: str = "",
-                  page: int | None = None, box: tuple[float, float, float, float] | None = None) -> bytes:
-    """Firma con el DNIe o un token desde el almacén de Windows. Windows pide el PIN."""
+def _card_signer(key: str, pin: str = ""):
+    """Abre el firmante de la tarjeta.
+
+    Un id «p11:…» se firma con la librería PKCS#11 del DNIe y usa el PIN escrito en Pliego;
+    cualquier otro es la huella de un certificado de Windows, que pide el PIN en su ventana.
+    """
+    if key.startswith("p11:"):
+        import firma_pkcs11
+
+        if not isinstance(pin, str) or not pin or len(pin) > 64:
+            raise firma_pkcs11.CardError("Escribe el PIN de tu DNIe para firmar.")
+        return firma_pkcs11.open_signer(key, pin)
     import firma_windows
 
+    return firma_windows.open_signer(key)
+
+
+def sign_pdf_card(data: bytes, thumbprint: str, *, reason: str = "", location: str = "",
+                  page: int | None = None, box: tuple[float, float, float, float] | None = None,
+                  pin: str = "") -> bytes:
+    """Firma con el DNIe o un token: desde el almacén de Windows o con la librería PKCS#11."""
     _check_text(reason, location)
-    with firma_windows.open_signer(thumbprint) as (signer, cert):
+    with _card_signer(thumbprint, pin) as (signer, cert):
         _check_dates(cert)
         return _sign_with(data, signer, cert, reason=reason, location=location, page=page, box=box,
                           digest="sha256")
@@ -147,7 +163,8 @@ def sign_batch(files: list[tuple[str, bytes]], pfx: bytes | None, password: str,
                location: str = "", visible: bool = False, page: str = "last", thumbprint: str | None = None):
     """Firma varios PDF con el mismo certificado y los devuelve en un ZIP.
 
-    Con thumbprint firma con el DNIe o un token del almacén de Windows en vez de un .p12/.pfx.
+    Con thumbprint firma con el DNIe o un token en vez de un .p12/.pfx; si el id es «p11:…»,
+    password es el PIN del DNIe.
     Devuelve (zip, firmados, fallidos), donde fallidos es una lista de (nombre, motivo).
     Un PDF que no se puede firmar no detiene a los demás; su motivo va en «No firmados.txt».
     Un problema con la tarjeta o el PIN sí detiene todo, para no pedir el PIN una y otra vez.
@@ -162,7 +179,8 @@ def sign_batch(files: list[tuple[str, bytes]], pfx: bytes | None, password: str,
     if thumbprint is not None:
         import firma_windows
 
-        with firma_windows.open_signer(thumbprint) as (signer, cert):
+        # Con la librería PKCS#11, «password» es el PIN del DNIe.
+        with _card_signer(thumbprint, password) as (signer, cert):
             _check_dates(cert)
             return _batch(files, visible, page, lambda data, where, box: _sign_with(
                 data, signer, cert, reason=reason, location=location, page=where, box=box, digest="sha256"),

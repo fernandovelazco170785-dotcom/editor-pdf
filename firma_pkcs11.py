@@ -1,0 +1,328 @@
+"""Lectura y firma con el DNIe o un token por medio de su librería PKCS#11.
+
+Sirve cuando el certificado no aparece en «Personal» de Windows, por ejemplo cuando el
+DNIe se lee con la librería del fabricante (asepkcs.dll y similares) y no con un
+controlador de Windows. Listar certificados no pide el PIN. El PIN solo se usa al firmar,
+se entrega a la librería y no se guarda en ningún lado.
+
+Para revisar qué ve Pliego en este equipo, sin PIN y sin firmar nada:
+
+    python firma_pkcs11.py
+"""
+
+from contextlib import contextmanager
+import ctypes
+import os
+import sys
+
+from cryptography import x509
+from cryptography.hazmat.primitives.asymmetric import ec
+
+from firma_windows import CardError, CardSigner, chain_for, describe, ordered
+
+_WINDOWS = sys.platform == "win32"
+
+# Librerías conocidas de DNIe y tokens. Se prueban en este orden si existen.
+_KNOWN = ("asepkcs.dll", "bit4xpki.dll", "IDPrimePKCS11.dll", "eTPKCS11.dll", "opensc-pkcs11.dll")
+
+CKR_OK = 0
+CKR_CRYPTOKI_ALREADY_INITIALIZED = 0x191
+CKF_SERIAL_SESSION = 0x4
+CKU_USER = 1
+CKO_CERTIFICATE, CKO_PRIVATE_KEY = 1, 3
+CKA_CLASS, CKA_LABEL, CKA_VALUE, CKA_ID = 0x0, 0x3, 0x11, 0x102
+CKM_RSA_PKCS, CKM_ECDSA = 0x1, 0x1041
+
+# DigestInfo de SHA-256: CKM_RSA_PKCS firma lo que recibe, así que va antepuesto al resumen.
+_SHA256_PREFIX = bytes.fromhex("3031300d060960864801650304020105000420")
+
+_MESSAGES = {
+    0x0A0: "El PIN no es correcto. Ojo: el DNIe se bloquea después de varios intentos fallidos.",
+    0x0A4: "El PIN del DNIe está bloqueado. Desbloquéalo en RENIEC antes de firmar.",
+    0x0A1: "El PIN no tiene el formato que pide la tarjeta.",
+    0x0A2: "El PIN no tiene el largo que pide la tarjeta.",
+    0x0E0: "No hay una tarjeta en el lector.",
+    0x0E1: "La tarjeta del lector no se reconoce.",
+    0x0B3: "Se quitó la tarjeta mientras se firmaba.",
+    0x0B4: "Se quitó la tarjeta mientras se firmaba.",
+    0x032: "El lector dejó de responder. Revisa que esté conectado.",
+    0x030: "El lector o la tarjeta tuvieron un error. Saca el DNIe, vuelve a ponerlo y prueba otra vez.",
+    0x006: "La librería de la tarjeta no pudo firmar con este certificado.",
+    0x101: "La tarjeta pide el PIN otra vez. Prueba de nuevo.",
+}
+
+
+def _fail(code: int, step: str):
+    message = _MESSAGES.get(code)
+    if message is None:
+        message = f"La librería de la tarjeta no pudo {step} (código 0x{code:X})."
+    raise CardError(message)
+
+
+class _Pack(ctypes.Structure):
+    # Cryptoki en Windows empaqueta las estructuras a 1 byte.
+    if _WINDOWS:
+        _pack_ = 1
+
+
+class _Version(_Pack):
+    _fields_ = [("major", ctypes.c_ubyte), ("minor", ctypes.c_ubyte)]
+
+
+class _SlotInfo(_Pack):
+    _fields_ = [("description", ctypes.c_char * 64), ("manufacturer", ctypes.c_char * 32),
+                ("flags", ctypes.c_ulong), ("hardware", _Version), ("firmware", _Version)]
+
+
+class _TokenInfo(_Pack):
+    _fields_ = [("label", ctypes.c_char * 32), ("manufacturer", ctypes.c_char * 32),
+                ("model", ctypes.c_char * 16), ("serial", ctypes.c_char * 16), ("flags", ctypes.c_ulong),
+                ("max_sessions", ctypes.c_ulong), ("sessions", ctypes.c_ulong),
+                ("max_rw_sessions", ctypes.c_ulong), ("rw_sessions", ctypes.c_ulong),
+                ("max_pin", ctypes.c_ulong), ("min_pin", ctypes.c_ulong),
+                ("public_memory", ctypes.c_ulong), ("free_public_memory", ctypes.c_ulong),
+                ("private_memory", ctypes.c_ulong), ("free_private_memory", ctypes.c_ulong),
+                ("hardware", _Version), ("firmware", _Version), ("time", ctypes.c_char * 16)]
+
+
+class _Attribute(_Pack):
+    _fields_ = [("type", ctypes.c_ulong), ("value", ctypes.c_void_p), ("length", ctypes.c_ulong)]
+
+
+class _Mechanism(_Pack):
+    _fields_ = [("mechanism", ctypes.c_ulong), ("parameter", ctypes.c_void_p), ("length", ctypes.c_ulong)]
+
+
+def _text(raw: bytes) -> str:
+    return raw.decode("utf-8", "replace").strip(" \x00")
+
+
+def libraries() -> list[str]:
+    """Rutas de librerías PKCS#11 que existen en este equipo; PLIEGO_PKCS11 va primero."""
+    found = []
+    custom = os.environ.get("PLIEGO_PKCS11", "")
+    for path in filter(None, custom.split(os.pathsep)):
+        if os.path.isfile(path):
+            found.append(path)
+    if _WINDOWS:
+        system = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32")
+        found += [os.path.join(system, name) for name in _KNOWN if os.path.isfile(os.path.join(system, name))]
+    return list(dict.fromkeys(found))
+
+
+class Library:
+    """Una librería PKCS#11 cargada e iniciada."""
+
+    def __init__(self, path: str):
+        self.path = path
+        try:
+            self._lib = ctypes.CDLL(path)
+        except OSError as error:
+            raise CardError(f"No se pudo abrir la librería de la tarjeta ({os.path.basename(path)}).") from error
+        rv = self._lib.C_Initialize(None)
+        if rv not in (CKR_OK, CKR_CRYPTOKI_ALREADY_INITIALIZED):
+            _fail(rv, "iniciarse")
+        self._owner = rv == CKR_OK
+
+    def close(self):
+        if self._owner:
+            self._lib.C_Finalize(None)
+            self._owner = False
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()
+
+    def _call(self, name: str, step: str, *args):
+        rv = getattr(self._lib, name)(*args)
+        if rv != CKR_OK:
+            _fail(rv, step)
+
+    def slots(self) -> list[int]:
+        count = ctypes.c_ulong()
+        self._call("C_GetSlotList", "buscar el lector", ctypes.c_ubyte(1), None, ctypes.byref(count))
+        ids = (ctypes.c_ulong * max(count.value, 1))()
+        self._call("C_GetSlotList", "buscar el lector", ctypes.c_ubyte(1), ids, ctypes.byref(count))
+        return list(ids[:count.value])
+
+    def slot_info(self, slot: int) -> dict:
+        info = _SlotInfo()
+        self._call("C_GetSlotInfo", "leer el lector", ctypes.c_ulong(slot), ctypes.byref(info))
+        return {"description": _text(info.description), "manufacturer": _text(info.manufacturer)}
+
+    def token_info(self, slot: int) -> dict:
+        info = _TokenInfo()
+        self._call("C_GetTokenInfo", "leer la tarjeta", ctypes.c_ulong(slot), ctypes.byref(info))
+        return {"label": _text(info.label), "manufacturer": _text(info.manufacturer),
+                "model": _text(info.model), "serial": _text(info.serial)}
+
+    @contextmanager
+    def session(self, slot: int):
+        handle = ctypes.c_ulong()
+        self._call("C_OpenSession", "abrir la tarjeta", ctypes.c_ulong(slot), ctypes.c_ulong(CKF_SERIAL_SESSION),
+                   None, None, ctypes.byref(handle))
+        try:
+            yield handle
+        finally:
+            self._lib.C_CloseSession(handle)
+
+    def _find(self, session, kind: int, cka_id: bytes | None = None) -> list[int]:
+        value = ctypes.c_ulong(kind)
+        template = [_Attribute(CKA_CLASS, ctypes.cast(ctypes.byref(value), ctypes.c_void_p), ctypes.sizeof(value))]
+        keep = [value]
+        if cka_id is not None:
+            buffer = ctypes.create_string_buffer(cka_id, len(cka_id))
+            keep.append(buffer)
+            template.append(_Attribute(CKA_ID, ctypes.cast(buffer, ctypes.c_void_p), len(cka_id)))
+        array = (_Attribute * len(template))(*template)
+        self._call("C_FindObjectsInit", "buscar en la tarjeta", session, array, ctypes.c_ulong(len(template)))
+        found = []
+        try:
+            objects = (ctypes.c_ulong * 16)()
+            count = ctypes.c_ulong()
+            while True:
+                self._call("C_FindObjects", "buscar en la tarjeta", session, objects, ctypes.c_ulong(16),
+                           ctypes.byref(count))
+                if not count.value:
+                    break
+                found += list(objects[:count.value])
+        finally:
+            self._lib.C_FindObjectsFinal(session)
+        return found
+
+    def _attribute(self, session, handle: int, kind: int) -> bytes:
+        attribute = _Attribute(kind, None, 0)
+        self._call("C_GetAttributeValue", "leer el certificado", session, ctypes.c_ulong(handle),
+                   ctypes.byref(attribute), ctypes.c_ulong(1))
+        buffer = ctypes.create_string_buffer(attribute.length)
+        attribute.value = ctypes.cast(buffer, ctypes.c_void_p)
+        self._call("C_GetAttributeValue", "leer el certificado", session, ctypes.c_ulong(handle),
+                   ctypes.byref(attribute), ctypes.c_ulong(1))
+        return buffer.raw[:attribute.length]
+
+    def certificates(self, slot: int) -> list[tuple[bytes, bytes, str]]:
+        """(certificado DER, CKA_ID, etiqueta) de cada certificado público de la tarjeta."""
+        with self.session(slot) as session:
+            result = []
+            for handle in self._find(session, CKO_CERTIFICATE):
+                der = self._attribute(session, handle, CKA_VALUE)
+                result.append((der, self._attribute(session, handle, CKA_ID),
+                               _text(self._attribute(session, handle, CKA_LABEL))))
+            return result
+
+    def sign(self, slot: int, cka_id: bytes, pin: str, digest: bytes, ecdsa: bool) -> bytes:
+        """Firma el resumen SHA-256 con la clave privada que tiene ese CKA_ID."""
+        with self.session(slot) as session:
+            secret = pin.encode("utf-8")
+            self._call("C_Login", "abrir la tarjeta con tu PIN", session, ctypes.c_ulong(CKU_USER),
+                       ctypes.c_char_p(secret), ctypes.c_ulong(len(secret)))
+            try:
+                keys = self._find(session, CKO_PRIVATE_KEY, cka_id)
+                if not keys:
+                    raise CardError("La tarjeta no tiene la clave de este certificado.")
+                mechanism = _Mechanism(CKM_ECDSA if ecdsa else CKM_RSA_PKCS, None, 0)
+                self._call("C_SignInit", "firmar", session, ctypes.byref(mechanism), ctypes.c_ulong(keys[0]))
+                data = digest if ecdsa else _SHA256_PREFIX + digest
+                size = ctypes.c_ulong()
+                self._call("C_Sign", "firmar", session, data, ctypes.c_ulong(len(data)), None, ctypes.byref(size))
+                out = ctypes.create_string_buffer(size.value)
+                self._call("C_Sign", "firmar", session, data, ctypes.c_ulong(len(data)), out, ctypes.byref(size))
+                return out.raw[:size.value]
+            finally:
+                self._lib.C_Logout(session)
+
+
+def _key(path: str, slot: int, cka_id: bytes) -> str:
+    return f"p11:{os.path.basename(path)}:{slot}:{cka_id.hex()}"
+
+
+def certificates() -> list[dict]:
+    """Certificados para firmar que se ven por PKCS#11, con id «p11:librería:ranura:CKA_ID»."""
+    found = []
+    for path in libraries():
+        try:
+            with Library(path) as library:
+                for slot in library.slots():
+                    try:
+                        listed = library.certificates(slot)
+                    except CardError:
+                        continue
+                    for der, cka_id, _ in listed:
+                        item = describe(der)
+                        if item:
+                            found.append(dict(item, id=_key(path, slot, cka_id), pin=True))
+        except CardError:
+            continue
+    return ordered(found)
+
+
+def _parse(key: str) -> tuple[str, int, bytes]:
+    try:
+        _, name, slot, cka_id = key.split(":")
+        path = next(p for p in libraries() if os.path.basename(p) == name)
+        return path, int(slot), bytes.fromhex(cka_id)
+    except (ValueError, StopIteration):
+        raise CardError("Ese certificado ya no está disponible. Busca tu DNIe otra vez.") from None
+
+
+@contextmanager
+def open_signer(key: str, pin: str):
+    """(CardSigner, certificado) para firmar con la tarjeta; el PIN se usa solo al firmar."""
+    if not pin:
+        raise CardError("Escribe el PIN de tu DNIe para firmar.")
+    path, slot, cka_id = _parse(key)
+    with Library(path) as library:
+        listed = library.certificates(slot)
+        der = next((d for d, i, _ in listed if i == cka_id), None)
+        if der is None:
+            raise CardError("Ese certificado ya no está en la tarjeta. Busca tu DNIe otra vez.")
+        cert = x509.load_der_x509_certificate(der)
+        ecdsa = isinstance(cert.public_key(), ec.EllipticCurvePublicKey)
+        chain = chain_for(der, [d for d, _, _ in listed if d != der])
+        yield CardSigner(der, lambda digest: library.sign(slot, cka_id, pin, digest, ecdsa), chain), cert
+
+
+def main() -> int:
+    """Muestra qué lectores, tarjetas y certificados ve Pliego. No pide el PIN ni firma."""
+    import warnings
+
+    warnings.simplefilter("ignore")
+    paths = libraries()
+    if not paths:
+        print("No encontré ninguna librería de DNIe o token en este equipo.")
+        return 1
+    for path in paths:
+        print(f"Librería: {path}")
+        try:
+            with Library(path) as library:
+                slots = library.slots()
+                if not slots:
+                    print("  No ve ninguna tarjeta en el lector.")
+                for slot in slots:
+                    print(f"  Lector: {library.slot_info(slot)['description']}")
+                    try:
+                        token = library.token_info(slot)
+                        print(f"  Tarjeta: {token['label']} ({token['manufacturer']}, {token['model']})")
+                        listed = library.certificates(slot)
+                    except CardError as error:
+                        print(f"    {error}")
+                        continue
+                    if not listed:
+                        print("    No hay certificados visibles sin PIN.")
+                    for der, _, label in listed:
+                        item = describe(der)
+                        if item:
+                            use = "para firmar" if item["forDocuments"] else "para identificarte"
+                            print(f"    Certificado: {item['name']} · {use} · emitido por {item['issuer']}"
+                                  f" · vence {item['expires']}")
+                        else:
+                            print(f"    Certificado sin uso para firmar: {label}")
+        except CardError as error:
+            print(f"  {error}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

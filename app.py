@@ -528,7 +528,7 @@ def sign():
             # Fuera del candado: Windows puede esperar a que escribas el PIN.
             result = signing.sign_pdf_card(data, str(options.get("certificate", "")),
                                            reason=options.get("reason", ""), location=options.get("location", ""),
-                                           page=page, box=box)
+                                           page=page, box=box, pin=request.form.get("password", ""))
         else:
             result = signing.sign_pdf(data, pfx, request.form.get("password", ""),
                                       reason=options.get("reason", ""), location=options.get("location", ""),
@@ -543,17 +543,24 @@ def sign():
 
 @app.post("/api/card-certificates")
 def card_certificates():
-    """Certificados de firma del DNIe, token o tarjeta que Windows ve en «Personal». Solo datos públicos."""
+    """Certificados de firma del DNIe, token o tarjeta. Solo datos públicos: no pide el PIN.
+
+    Primero los que Windows ve en «Personal»; luego los que lee la librería PKCS#11 del DNIe
+    (por ejemplo asepkcs.dll), que sirve cuando el DNIe no aparece en Windows.
+    """
     try:
+        import firma_pkcs11
         import firma_windows
     except ImportError:
         abort(503, "Falta el componente de firma digital. Instala las dependencias con pip install -r requirements.txt.")
-    if not firma_windows.AVAILABLE:
+    found = firma_windows.certificates() if firma_windows.AVAILABLE else []
+    found += firma_pkcs11.certificates()
+    if found:
+        return jsonify(certificates=found, notice="")
+    if not firma_windows.AVAILABLE and not firma_pkcs11.libraries():
         return jsonify(certificates=[], notice="La firma con DNIe o token funciona solo cuando Pliego corre en Windows.")
-    found = firma_windows.certificates()
-    notice = "" if found else ("Windows no muestra ningún certificado para firmar. Coloca tu DNIe en el lector, "
-                               "espera unos segundos y vuelve a buscar.")
-    return jsonify(certificates=found, notice=notice)
+    return jsonify(certificates=[], notice="No encontré ningún certificado para firmar. Coloca tu DNIe en el lector, "
+                                           "espera unos segundos y vuelve a buscar.")
 
 
 @app.post("/api/sign-batch")

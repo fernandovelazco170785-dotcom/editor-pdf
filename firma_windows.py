@@ -47,6 +47,11 @@ def describe(der: bytes) -> dict | None:
     except ValueError:
         return None
     documents, signs = _usage(cert)
+    try:
+        if cert.extensions.get_extension_for_oid(ExtensionOID.BASIC_CONSTRAINTS).value.ca:
+            return None  # Un certificado de autoridad (CA) no firma documentos de una persona.
+    except x509.ExtensionNotFound:
+        pass
     key = cert.public_key()
     if not signs or not isinstance(key, (rsa.RSAPublicKey, ec.EllipticCurvePublicKey)):
         return None

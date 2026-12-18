@@ -24,6 +24,8 @@ jobs:
         run: npm run build
       - name: Pruebas de guardado y firmas
         run: npm run test:archivos
+      - name: Instalar una tarjeta de prueba (SoftHSM) para la firma PKCS#11
+        run: sudo apt-get update -q && sudo apt-get install -y -q softhsm2 opensc
       - name: Instalar dependencias de Python
         run: pip install -r requirements.txt pytest
       - name: Pruebas del motor y del servidor

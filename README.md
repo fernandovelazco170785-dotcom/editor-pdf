@@ -64,6 +64,12 @@ Desde la barra puedes unir archivos, extraer o girar páginas, numerarlas, inser
 
 En **Firma digital** elige con qué firmar. Con **Archivo .p12 o .pfx**, eliges tu certificado y escribes su contraseña. Con **DNIe o token** (solo en Windows), coloca tu DNIe en el lector y pulsa **Buscar mi DNIe**: Pliego lista los certificados que Windows ve en «Personal» (los mismos de `certmgr.msc`). Usa el que dice «para firmar». Al firmar, Windows pide el PIN en su propia ventana; Pliego no ve ni guarda el PIN y la firma se calcula dentro del DNIe. Necesitas el controlador del DNIe de RENIEC, el mismo que usa ReFirma.
 
+Si tu DNIe no aparece en «Personal», Pliego también lo busca con la librería de la tarjeta (por ejemplo `asepkcs.dll` en `C:\Windows\System32`). En ese caso, el certificado aparece con un campo **PIN de tu DNIe**: Pliego pasa el PIN a la tarjeta solo para esa firma y no lo guarda. Para usar otra librería, indica su ruta en la variable `PLIEGO_PKCS11`. Para revisar qué ve Pliego, sin PIN y sin firmar nada:
+
+```
+.\.venv\Scripts\python.exe firma_pkcs11.py
+```
+
 ### Editar un escaneo o una foto
 
 1. Abre el PDF escaneado. Para trabajar con un JPG o PNG, crea primero una página e insértalo con **Imagen**.
