@@ -10,6 +10,11 @@ Para revisar qué ve Pliego en este equipo, sin PIN y sin firmar nada:
     python firma_pkcs11.py
 """
 
+if __name__ == "__main__":
+    import warnings
+
+    warnings.simplefilter("ignore")  # Avisos de librerías que no ayudan en el diagnóstico.
+
 from contextlib import contextmanager
 import ctypes
 import os
@@ -52,11 +57,23 @@ _MESSAGES = {
 }
 
 
-def _fail(code: int, step: str):
+class P11Error(CardError):
+    """Error de la librería, con el código PKCS#11 y la función que falló."""
+
+    def __init__(self, message: str, code: int, function: str):
+        super().__init__(message)
+        self.code, self.function = code, function
+
+
+def _fail(code: int, step: str, function: str = ""):
     message = _MESSAGES.get(code)
     if message is None:
         message = f"La librería de la tarjeta no pudo {step} (código 0x{code:X})."
-    raise CardError(message)
+    raise P11Error(message, code, function)
+
+
+# Errores que pueden venir de leer mal las estructuras: se reintenta con el otro empaquetado.
+_LAYOUT_ERRORS = {0x5, 0x7, 0x12, 0x13, 0xD0, 0xD1}
 
 
 class _Pack(ctypes.Structure):
@@ -85,12 +102,15 @@ class _TokenInfo(_Pack):
                 ("hardware", _Version), ("firmware", _Version), ("time", ctypes.c_char * 16)]
 
 
-class _Attribute(_Pack):
-    _fields_ = [("type", ctypes.c_ulong), ("value", ctypes.c_void_p), ("length", ctypes.c_ulong)]
+def _pair(name: str, fields: list) -> dict:
+    """La misma estructura con empaquetado de 1 byte (estándar en Windows) y con el natural."""
+    return {True: type(name, (ctypes.Structure,), {"_pack_": 1, "_fields_": fields}),
+            False: type(name, (ctypes.Structure,), {"_fields_": fields})}
 
 
-class _Mechanism(_Pack):
-    _fields_ = [("mechanism", ctypes.c_ulong), ("parameter", ctypes.c_void_p), ("length", ctypes.c_ulong)]
+_ATTRIBUTE = _pair("_Attribute", [("type", ctypes.c_ulong), ("value", ctypes.c_void_p), ("length", ctypes.c_ulong)])
+_MECHANISM = _pair("_Mechanism", [("mechanism", ctypes.c_ulong), ("parameter", ctypes.c_void_p),
+                                  ("length", ctypes.c_ulong)])
 
 
 def _text(raw: bytes) -> str:
@@ -123,6 +143,8 @@ class Library:
         if rv not in (CKR_OK, CKR_CRYPTOKI_ALREADY_INITIALIZED):
             _fail(rv, "iniciarse")
         self._owner = rv == CKR_OK
+        # Cryptoki en Windows usa estructuras empaquetadas a 1 byte; algunas librerías no.
+        self.packed = _WINDOWS
 
     def close(self):
         if self._owner:
@@ -138,7 +160,7 @@ class Library:
     def _call(self, name: str, step: str, *args):
         rv = getattr(self._lib, name)(*args)
         if rv != CKR_OK:
-            _fail(rv, step)
+            _fail(rv, step, name)
 
     def slots(self) -> list[int]:
         count = ctypes.c_ulong()
@@ -168,15 +190,20 @@ class Library:
         finally:
             self._lib.C_CloseSession(handle)
 
-    def _find(self, session, kind: int, cka_id: bytes | None = None) -> list[int]:
-        value = ctypes.c_ulong(kind)
-        template = [_Attribute(CKA_CLASS, ctypes.cast(ctypes.byref(value), ctypes.c_void_p), ctypes.sizeof(value))]
-        keep = [value]
+    def _find(self, session, kind: int | None, cka_id: bytes | None = None) -> list[int]:
+        """Objetos de esa clase (y ese CKA_ID); con kind None, todos los objetos visibles."""
+        attribute = _ATTRIBUTE[self.packed]
+        template, keep = [], []
+        if kind is not None:
+            value = ctypes.c_ulong(kind)
+            keep.append(value)
+            template.append(attribute(CKA_CLASS, ctypes.cast(ctypes.byref(value), ctypes.c_void_p),
+                                      ctypes.sizeof(value)))
         if cka_id is not None:
             buffer = ctypes.create_string_buffer(cka_id, len(cka_id))
             keep.append(buffer)
-            template.append(_Attribute(CKA_ID, ctypes.cast(buffer, ctypes.c_void_p), len(cka_id)))
-        array = (_Attribute * len(template))(*template)
+            template.append(attribute(CKA_ID, ctypes.cast(buffer, ctypes.c_void_p), len(cka_id)))
+        array = (attribute * len(template))(*template) if template else None
         self._call("C_FindObjectsInit", "buscar en la tarjeta", session, array, ctypes.c_ulong(len(template)))
         found = []
         try:
@@ -193,7 +220,7 @@ class Library:
         return found
 
     def _attribute(self, session, handle: int, kind: int) -> bytes:
-        attribute = _Attribute(kind, None, 0)
+        attribute = _ATTRIBUTE[self.packed](kind, None, 0)
         self._call("C_GetAttributeValue", "leer el certificado", session, ctypes.c_ulong(handle),
                    ctypes.byref(attribute), ctypes.c_ulong(1))
         buffer = ctypes.create_string_buffer(attribute.length)
@@ -202,15 +229,52 @@ class Library:
                    ctypes.byref(attribute), ctypes.c_ulong(1))
         return buffer.raw[:attribute.length]
 
-    def certificates(self, slot: int) -> list[tuple[bytes, bytes, str]]:
-        """(certificado DER, CKA_ID, etiqueta) de cada certificado público de la tarjeta."""
+    def _handles(self, session, kind: int) -> list[int]:
+        """Busca por clase; si la librería no acepta esa búsqueda, revisa todos los objetos uno por uno."""
+        try:
+            return self._find(session, kind)
+        except P11Error as error:
+            if error.code not in _LAYOUT_ERRORS:
+                raise
+        wanted = []
+        for handle in self._find(session, None):
+            try:
+                if int.from_bytes(self._attribute(session, handle, CKA_CLASS), sys.byteorder) == kind:
+                    wanted.append(handle)
+            except P11Error:
+                continue
+        return wanted
+
+    def _read_certificates(self, slot: int) -> list[tuple[bytes, bytes, str]]:
         with self.session(slot) as session:
             result = []
-            for handle in self._find(session, CKO_CERTIFICATE):
+            for handle in self._handles(session, CKO_CERTIFICATE):
                 der = self._attribute(session, handle, CKA_VALUE)
-                result.append((der, self._attribute(session, handle, CKA_ID),
-                               _text(self._attribute(session, handle, CKA_LABEL))))
+                try:
+                    label = _text(self._attribute(session, handle, CKA_LABEL))
+                except P11Error:
+                    label = ""
+                result.append((der, self._attribute(session, handle, CKA_ID), label))
             return result
+
+    def certificates(self, slot: int) -> list[tuple[bytes, bytes, str]]:
+        """(certificado DER, CKA_ID, etiqueta) de cada certificado público de la tarjeta.
+
+        Si falla con un error que puede venir del empaquetado de las estructuras, reintenta con
+        el otro y se queda con el que funcionó (también para firmar después).
+        """
+        try:
+            return self._read_certificates(slot)
+        except P11Error as error:
+            if error.code not in _LAYOUT_ERRORS:
+                raise
+            first = error
+        self.packed = not self.packed
+        try:
+            return self._read_certificates(slot)
+        except P11Error:
+            self.packed = not self.packed
+            raise first from None
 
     def sign(self, slot: int, cka_id: bytes, pin: str, digest: bytes, ecdsa: bool) -> bytes:
         """Firma el resumen SHA-256 con la clave privada que tiene ese CKA_ID."""
@@ -222,7 +286,7 @@ class Library:
                 keys = self._find(session, CKO_PRIVATE_KEY, cka_id)
                 if not keys:
                     raise CardError("La tarjeta no tiene la clave de este certificado.")
-                mechanism = _Mechanism(CKM_ECDSA if ecdsa else CKM_RSA_PKCS, None, 0)
+                mechanism = _MECHANISM[self.packed](CKM_ECDSA if ecdsa else CKM_RSA_PKCS, None, 0)
                 self._call("C_SignInit", "firmar", session, ctypes.byref(mechanism), ctypes.c_ulong(keys[0]))
                 data = digest if ecdsa else _SHA256_PREFIX + digest
                 size = ctypes.c_ulong()
@@ -284,11 +348,26 @@ def open_signer(key: str, pin: str):
         yield CardSigner(der, lambda digest: library.sign(slot, cka_id, pin, digest, ecdsa), chain), cert
 
 
+def _explore(library: Library, slot: int):
+    """Para el diagnóstico: cuenta los objetos visibles sin PIN con cada empaquetado."""
+    for packed in (True, False):
+        library.packed = packed
+        try:
+            with library.session(slot) as session:
+                handles = library._find(session, None)
+                classes = []
+                for handle in handles:
+                    try:
+                        classes.append(int.from_bytes(library._attribute(session, handle, CKA_CLASS), sys.byteorder))
+                    except P11Error as error:
+                        classes.append(f"error 0x{error.code:X}")
+                print(f"    Empaquetado {'1 byte' if packed else 'natural'}: {len(handles)} objetos, clases {classes}")
+        except P11Error as error:
+            print(f"    Empaquetado {'1 byte' if packed else 'natural'}: {error.function} devolvió 0x{error.code:X}")
+
+
 def main() -> int:
     """Muestra qué lectores, tarjetas y certificados ve Pliego. No pide el PIN ni firma."""
-    import warnings
-
-    warnings.simplefilter("ignore")
     paths = libraries()
     if not paths:
         print("No encontré ninguna librería de DNIe o token en este equipo.")
@@ -308,6 +387,9 @@ def main() -> int:
                         listed = library.certificates(slot)
                     except CardError as error:
                         print(f"    {error}")
+                        if isinstance(error, P11Error):
+                            print(f"    Detalle: {error.function} devolvió 0x{error.code:X}.")
+                            _explore(library, slot)
                         continue
                     if not listed:
                         print("    No hay certificados visibles sin PIN.")

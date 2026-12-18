@@ -97,6 +97,19 @@ class Pkcs11Test(unittest.TestCase):
         with self.assertRaisesRegex(firma_windows.CardError, "ya no está disponible"):
             signing.sign_pdf_card(document(), "p11:otra.dll:0:01", pin=PIN)
 
+    def test_falls_back_when_the_library_rejects_the_search(self):
+        with firma_pkcs11.Library(MODULE) as library:
+            slot = library.slots()[0]
+            find = library._find
+
+            def picky(session, kind, cka_id=None):
+                if kind is not None and cka_id is None:
+                    raise firma_pkcs11.P11Error("falla", 0x5, "C_FindObjectsInit")
+                return find(session, kind, cka_id)
+            library._find = picky
+            listed = library.certificates(slot)
+        self.assertEqual(len(listed), 4)  # Los tres de la tarjeta y el de la CA.
+
     def test_api_lists_and_signs_with_the_pin(self):
         client, headers = app.test_client(), {"X-Pliego": "1"}
         original = firma_windows.AVAILABLE
