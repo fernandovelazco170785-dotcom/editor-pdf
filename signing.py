@@ -16,6 +16,9 @@ from cryptography.hazmat.primitives.serialization import pkcs12
 from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
 from pyhanko.sign import fields, signers
 from pyhanko.pdf_utils import images, layout
+from pyhanko.pdf_utils.font.api import FontEngineFactory, ShapeResult
+from pyhanko.pdf_utils.font.basic import SimpleFontEngine
+from pyhanko.pdf_utils.text import TextBoxStyle
 from pyhanko.stamp import TextStampStyle
 
 MAX_CERTIFICATE = 1024 * 1024
@@ -79,6 +82,29 @@ def load_image(raw: bytes | None):
     return image.convert("RGBA" if "A" in image.getbands() or image.mode == "P" else "RGB")
 
 
+class _Helvetica(SimpleFontEngine):
+    """Helvetica (como Arial, la letra de ReFirma), con el ancho real de cada letra para que el
+    texto se ajuste bien al recuadro. Es una de las letras estándar del PDF: no se incrusta."""
+
+    _metrics = None
+
+    def __init__(self, writer):
+        super().__init__(writer, "Helvetica", 0.55)
+
+    def shape(self, txt) -> ShapeResult:
+        result = super().shape(txt)
+        if _Helvetica._metrics is None:
+            import pymupdf as fitz
+            _Helvetica._metrics = fitz.Font("helv")
+        return ShapeResult(graphics_ops=result.graphics_ops,
+                           x_advance=_Helvetica._metrics.text_length(txt, fontsize=1), y_advance=0)
+
+
+class _HelveticaFactory(FontEngineFactory):
+    def create_font_engine(self, writer, obj_stream=None):
+        return _Helvetica(writer)
+
+
 def _stamp_text(name: str, reason: str) -> str:
     """Texto del recuadro, como el de ReFirma: nombre del certificado, motivo y fecha con segundos."""
     def lines(text):
@@ -92,7 +118,9 @@ def _stamp_text(name: str, reason: str) -> str:
 
 def _style(box, image, stamp_text: str) -> TextStampStyle:
     """Texto de la firma; con imagen, la imagen a la izquierda (o arriba si el recuadro es angosto)."""
-    text = dict(stamp_text=stamp_text, timestamp_format="%d/%m/%Y %H:%M:%S%z", border_width=0)
+    text = dict(stamp_text=stamp_text, timestamp_format="%d/%m/%Y %H:%M:%S%z", border_width=0,
+                text_box_style=TextBoxStyle(font=_HelveticaFactory(), font_size=10, leading=12,
+                                            text_color=(0, 0, 0)))
     shrink = layout.InnerScaling.SHRINK_TO_FIT
     if image is None or box is None:
         return TextStampStyle(**text, inner_content_layout=layout.SimpleBoxLayoutRule(
